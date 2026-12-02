@@ -1,0 +1,347 @@
+{% extends "base.html" %}
+{% block title %}Bibliothèque des fiches — Algérie Télécom{% endblock %}
+{% block crumb %}Bibliothèque{% endblock %}
+
+{% macro file_actions(item, archived, archive_id) %}
+<span class="actions">
+  {% if archived %}
+    <a class="btn light js-preview-link" href="{{ url_for('generation_preview_fiche', generation_id=archive_id, fiche_id=item.id) }}">Aperçu</a>
+    <button class="btn blue js-generate-archive-fiche" type="button" data-generation="{{ archive_id }}" data-id="{{ item.id }}">Générer la fiche</button>
+    {% if item.has_xlsx %}<a class="btn light" href="{{ url_for('generation_file', generation_id=archive_id, filename=item.xlsx_path, download=1) }}">Excel</a>{% endif %}
+    {% if item.has_pdf %}<a class="btn light" href="{{ url_for('generation_file', generation_id=archive_id, filename=item.pdf_path, download=1) }}">PDF</a>{% endif %}
+  {% else %}
+    <a class="btn light js-preview-link" href="{{ url_for('preview_fiche', fiche_id=item.id) }}">Aperçu</a>
+    <button class="btn blue js-generate-fiche" type="button" data-id="{{ item.id }}">Générer la fiche</button>
+    <a class="btn green" href="{{ url_for('edit_fiche', fiche_id=item.id) }}">Modifier</a>
+    {% if item.has_xlsx %}<a class="btn light" href="{{ url_for('download', filename=item.xlsx_path) }}">Excel</a>{% endif %}
+    {% if item.has_pdf %}<a class="btn light" href="{{ url_for('download', filename=item.pdf_path) }}">PDF</a>{% endif %}
+  {% endif %}
+</span>
+{% endmacro %}
+
+{% block content %}
+{% set archived = archive_id is defined and archive_id %}
+<h1>{% if archived %}Génération archivée{% elif standalone %}Bibliothèque des fiches{% else %}Fiches générées{% endif %}</h1>
+<div class="sub">Source : {{ source_name }} · {% if archived %}Fichiers conservés tels quels, téléchargeables uniquement.{% else %}{{ files|length }} fiches organisées par catégorie, mois et ETP.{% endif %}</div>
+
+<div class="stats">
+  <div class="stat"><strong>{{ files|length }}</strong><span>Fiches indexées</span></div>
+  <div class="stat"><strong>{{ files|selectattr('has_xlsx')|list|length }}</strong><span>Excel réellement créés</span></div>
+  <div class="stat"><strong>{{ files|selectattr('has_pdf')|list|length }}</strong><span>PDF réellement générés</span></div>
+  <div class="stat"><strong>{{ files|map(attribute='entity')|unique|list|length }}</strong><span>ETP / sections</span></div>
+  <div class="stat"><strong>{{ groups|length }}</strong><span>Catégories</span></div>
+</div>
+
+{% if archived %}
+<div class="toolbar">
+  <a class="btn light" href="{{ url_for('generations') }}">Retour à l’historique</a>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Filtres avancés</h2>
+  <div class="filter-grid">
+    <label>Recherche libre
+      <input id="searchInput" type="search" placeholder="ETP, lot, mois, nom de fichier…">
+    </label>
+    <label>Catégorie
+      <select id="categoryFilter">
+        <option value="">Toutes les catégories</option>
+        {% for value in categories %}<option value="{{ value }}">{{ value }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Mois
+      <select id="monthFilter">
+        <option value="">Tous les mois</option>
+        {% for value in months %}<option value="{{ value }}">{{ value }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Année
+      <select id="yearFilter">
+        <option value="">Toutes les années</option>
+        {% for value in years %}<option value="{{ value }}">{{ value }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>ETP / section
+      <input id="entityFilter" list="entityOptions" placeholder="Tous les ETP">
+      <datalist id="entityOptions">{% for value in entities %}<option value="{{ value }}"></option>{% endfor %}</datalist>
+    </label>
+    <label>Lot / projet
+      <input id="projectFilter" list="projectOptions" placeholder="Tous les lots">
+      <datalist id="projectOptions">{% for value in projects %}<option value="{{ value }}"></option>{% endfor %}</datalist>
+    </label>
+    <label>Disponibilité PDF
+      <select id="pdfFilter">
+        <option value="">Tous</option>
+        <option value="oui">Avec PDF</option>
+        <option value="non">Sans PDF</option>
+      </select>
+    </label>
+    <label>Lignes par page
+      <select id="pageSize">
+        <option value="25">25</option>
+        <option value="50" selected>50</option>
+        <option value="100">100</option>
+        <option value="all">Toutes</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="view-switch">
+    <button class="btn blue" type="button" id="viewGrouped">Vue hiérarchique</button>
+    <button class="btn light" type="button" id="viewTable">Vue tableau</button>
+    <button class="btn light" type="button" id="expandAll" onclick="window.expandAllGroups && window.expandAllGroups()">Tout déplier</button>
+    <button class="btn light" type="button" id="collapseAll" onclick="window.collapseAllGroups && window.collapseAllGroups()">Tout replier</button>
+    <button class="btn light" type="button" id="resetFilters" onclick="window.resetAllFilters && window.resetAllFilters()">Réinitialiser</button>
+    <span id="resultCount" class="pill" role="button" title="Réinitialiser les filtres" style="cursor:pointer;" onclick="window.resetAllFilters && window.resetAllFilters()">{{ files|length }} résultat(s)</span>
+  </div>
+
+  <div id="groupedView">
+    {% for group in groups %}
+    <details class="group-card" data-category="{{ group.category }}">
+      <summary>{{ group.category }} <span class="badge-count">{{ group.count }}</span></summary>
+      <div class="group-body">
+        {% for month in group.months %}
+        <details class="group-card" data-month="{{ month.month }}">
+          <summary>{{ month.month }} <span class="badge-count green">{{ month.count }}</span></summary>
+          <div class="group-body">
+            {% for entity in month.entities %}
+            <details class="group-card" data-entity="{{ entity.entity }}">
+              <summary>{{ entity.entity }} <span class="badge-count">{{ entity.count }}</span></summary>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Lot / projet</th><th>Fichier Excel (prévu)</th><th>Fichier PDF (prévu)</th><th class="actions">Actions</th></tr>
+                  </thead>
+                  <tbody>
+                    {% for item in entity.files %}
+                    <tr class="filter-row" data-search="{{ (item.entity ~ ' ' ~ item.category ~ ' ' ~ item.project ~ ' ' ~ item.month ~ ' ' ~ item.xlsx)|lower }}" data-category="{{ item.category }}" data-month="{{ item.month }}" data-year="{{ item.month[:4] }}" data-entity="{{ item.entity }}" data-project="{{ item.project }}" data-file="{{ item.xlsx|lower }}" data-pdf="{{ 'oui' if item.has_pdf else 'non' }}" data-id="{{ item.id }}" data-xlsxpath="{{ item.xlsx_path }}" data-pdfpath="{{ item.pdf_path }}">
+                      <td style="word-break:break-word;">{{ item.project }}</td>
+                      <td class="filename">{{ item.xlsx }}{% if not item.has_xlsx %} <span class="pill">à générer</span>{% else %} <span class="pill">disponible</span>{% endif %}</td>
+                      <td class="filename">{{ item.pdf_path.rsplit('/', 1)[-1] if item.pdf_path else '—' }}{% if not item.has_pdf %} <span class="pill">à générer</span>{% else %} <span class="pill">disponible</span>{% endif %}</td>
+                      <td class="actions">{{ file_actions(item, archived, archive_id) }}</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+            {% endfor %}
+          </div>
+        </details>
+        {% endfor %}
+      </div>
+    </details>
+    {% else %}
+    <div class="empty">Aucune fiche disponible.</div>
+    {% endfor %}
+  </div>
+
+  <div id="tableView" hidden>
+    <div class="sub">Vue tableau : utilisez les filtres et le tri. L’impression groupée et l’export ont leur page dédiée dans le menu latéral.</div>
+
+    <div class="table-wrap">
+      <table id="fileList">
+        <thead>
+          <tr>
+            <th data-sort="entity">ETP / Section</th>
+            <th data-sort="category">Catégorie</th>
+            <th data-sort="month">Mois</th>
+            <th data-sort="project">Lot / Projet</th>
+            <th data-sort="file">Fichier Excel (prévu)</th>
+            <th>Fichier PDF (prévu)</th>
+            <th class="actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="pager">
+      <button class="btn light" type="button" id="firstPage">Début</button>
+      <button class="btn light" type="button" id="prevPage">Précédent</button>
+      <span id="pageInfo">—</span>
+      <button class="btn light" type="button" id="nextPage">Suivant</button>
+      <button class="btn light" type="button" id="lastPage">Fin</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const filters = {
+    search: document.getElementById("searchInput"),
+    category: document.getElementById("categoryFilter"),
+    month: document.getElementById("monthFilter"),
+    year: document.getElementById("yearFilter"),
+    entity: document.getElementById("entityFilter"),
+    project: document.getElementById("projectFilter"),
+    pdf: document.getElementById("pdfFilter"),
+  };
+  const archived = {{ 'true' if archived else 'false' }};
+  const initialFilters = {{ initial_filters|tojson }};
+  const sourceRows = Array.from(document.querySelectorAll("#groupedView .filter-row"));
+  const groups = Array.from(document.querySelectorAll("details.group-card"));
+  const tableBody = document.querySelector("#fileList tbody");
+  const resultCount = document.getElementById("resultCount");
+  const pageSize = document.getElementById("pageSize");
+  const pageInfo = document.getElementById("pageInfo");
+  let rows = sourceRows.slice();
+  let tableRows = [];
+  let tableBuilt = false;
+  let currentPage = 1;
+  let sortKey = "entity";
+  let sortDir = 1;
+
+  document.addEventListener("click", async event => {
+    const button = event.target.closest(".js-generate-fiche, .js-generate-archive-fiche");
+    if (!button) return;
+    const archivedButton = button.classList.contains("js-generate-archive-fiche");
+    const generation = button.dataset.generation || "";
+    const id = button.dataset.id || "";
+    if (!id) return;
+    const url = archivedButton
+      ? "/generations/" + encodeURIComponent(generation) + "/generer/" + encodeURIComponent(id) + "?json=1&excel=1"
+      : "/generer_fiche/" + encodeURIComponent(id) + "?json=1&excel=1";
+    button.disabled = true;
+    button.textContent = "Génération…";
+    try {
+      await window.runWithWorking("Génération de l’Excel et du PDF de la fiche…", async taskId => {
+        const headers = taskId ? { "X-Task-Id": taskId } : {};
+        const response = await fetch(url, { method: "POST", headers: headers });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Génération impossible.");
+      });
+      location.reload();
+    } catch (error) {
+      window.hideWorking();
+      alert(error.message);
+      button.disabled = false;
+      button.textContent = "Générer la fiche";
+    }
+  });
+
+  function visibleRows() {
+    return sourceRows.filter(row => row.dataset.match !== "0");
+  }
+
+  function renderPage() {
+    if (!tableBuilt) {
+      pageInfo.textContent = "—";
+      return;
+    }
+    const size = pageSize.value === "all" ? tableRows.length : Number(pageSize.value || 50);
+    const visible = tableRows.filter(row => row.dataset.match !== "0");
+    const pages = Math.max(1, Math.ceil(visible.length / size));
+    currentPage = Math.min(currentPage, pages);
+    const start = (currentPage - 1) * size;
+    tableRows.forEach(row => { row.hidden = true; });
+    visible.slice(start, start + size).forEach(row => { row.hidden = false; });
+    pageInfo.textContent = visible.length ? `Page ${currentPage} sur ${pages} · ${visible.length} ligne(s)` : "0 ligne";
+  }
+
+  function applyFilters() {
+    const term = (filters.search.value || "").trim().toLowerCase();
+    rows.forEach(row => {
+      const data = row.dataset;
+      const visible =
+        (!term || (data.search || "").includes(term)) &&
+        (!filters.category.value || data.category === filters.category.value) &&
+        (!filters.month.value || data.month === filters.month.value) &&
+        (!filters.year.value || data.year === filters.year.value) &&
+        (!filters.entity.value || (data.entity || "").toLowerCase().includes(filters.entity.value.trim().toLowerCase())) &&
+        (!filters.project.value || (data.project || "").toLowerCase().includes(filters.project.value.trim().toLowerCase())) &&
+        (!filters.pdf.value || data.pdf === filters.pdf.value);
+      row.hidden = !visible;
+      row.dataset.match = visible ? "1" : "0";
+    });
+    groups.slice().reverse().forEach(group => {
+      const hasVisible = Array.from(group.querySelectorAll(".filter-row")).some(row => !row.hidden);
+      group.hidden = !hasVisible;
+    });
+    resultCount.textContent = `${visibleRows().length} résultat(s)`;
+    currentPage = 1;
+    renderPage();
+  }
+
+  function buildTable() {
+    if (tableBuilt) return;
+    sourceRows.forEach(source => {
+      const tr = document.createElement("tr");
+      tr.className = "filter-row";
+      Object.keys(source.dataset).forEach(key => { tr.dataset[key] = source.dataset[key]; });
+      const cells = [
+        source.dataset.entity,
+        source.dataset.category,
+        source.dataset.month,
+        source.children[0].innerHTML,
+        source.children[1].innerHTML,
+        source.children[2].innerHTML,
+        source.children[3].innerHTML,
+      ];
+      cells.forEach((html, index) => {
+        const td = document.createElement("td");
+        if (index === 3) td.style.wordBreak = "break-word";
+        if ([4, 5].includes(index)) td.className = "filename";
+        if (index === 6) td.className = "actions";
+        td.innerHTML = html;
+        tr.appendChild(td);
+      });
+      tableBody.appendChild(tr);
+    });
+    tableBuilt = true;
+    tableRows = Array.from(tableBody.querySelectorAll(".filter-row"));
+    rows = sourceRows.concat(tableRows);
+    applyFilters();
+  }
+
+  Object.values(filters).forEach(control => control.addEventListener("input", applyFilters));
+  Object.entries(initialFilters).forEach(([key, value]) => {
+    if (value && filters[key]) filters[key].value = value;
+  });
+  applyFilters();
+  pageSize.addEventListener("change", () => { currentPage = 1; renderPage(); });
+
+  document.getElementById("firstPage").addEventListener("click", () => { currentPage = 1; renderPage(); });
+  document.getElementById("prevPage").addEventListener("click", () => { currentPage = Math.max(1, currentPage - 1); renderPage(); });
+  document.getElementById("nextPage").addEventListener("click", () => { currentPage += 1; renderPage(); });
+  document.getElementById("lastPage").addEventListener("click", () => { currentPage = Number.MAX_SAFE_INTEGER; renderPage(); });
+
+  document.querySelectorAll("#fileList th[data-sort]").forEach(header => {
+    header.style.cursor = "pointer";
+    header.addEventListener("click", () => {
+      const key = header.dataset.sort;
+      if (sortKey === key) sortDir *= -1; else { sortKey = key; sortDir = 1; }
+      tableRows.sort((a, b) => (a.dataset[key] || "").localeCompare(b.dataset[key] || "", "fr") * sortDir);
+      tableRows.forEach(row => tableBody.appendChild(row));
+      currentPage = 1;
+      renderPage();
+    });
+  });
+
+  document.getElementById("viewGrouped").addEventListener("click", event => {
+    document.getElementById("groupedView").hidden = false;
+    document.getElementById("tableView").hidden = true;
+    event.target.className = "btn blue";
+    document.getElementById("viewTable").className = "btn light";
+  });
+  document.getElementById("viewTable").addEventListener("click", event => {
+    buildTable();
+    document.getElementById("groupedView").hidden = true;
+    document.getElementById("tableView").hidden = false;
+    event.target.className = "btn blue";
+    document.getElementById("viewGrouped").className = "btn light";
+    renderPage();
+  });
+  window.expandAllGroups = () => groups.forEach(group => { if (!group.hidden) group.open = true; });
+  window.collapseAllGroups = () => groups.forEach(group => { group.open = false; });
+  window.resetAllFilters = () => {
+    Object.values(filters).forEach(control => { control.value = ""; });
+    if (pageSize) pageSize.value = "50";
+    applyFilters();
+  };
+
+  renderPage();
+</script>
+{% endblock %}

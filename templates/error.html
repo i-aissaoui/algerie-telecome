@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Erreur — Algérie Télécom{% endblock %}
+{% block crumb %}Erreur{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h1>Une erreur est survenue</h1>
+  <div class="sub">L’erreur a été enregistrée dans <code>Bureau\Fiches Alg Telecom\app_errors.log</code>.</div>
+  <p style="color:#c62828;word-break:break-word;">{{ error }}</p>
+  <a class="btn blue" href="{{ url_for('index') }}">Retour au tableau de bord</a>
+</div>
+{% endblock %}

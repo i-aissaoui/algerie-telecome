@@ -1,0 +1,423 @@
+{% extends "base.html" %}
+{% block title %}Modifier la fiche — Algérie Télécom{% endblock %}
+{% block crumb %}Éditeur de fiche{% endblock %}
+
+{% block head %}
+<style>
+  .editor-issues { border-color:#f0b4ad; background:#fff7f6; margin-bottom:18px; }
+  .editor-issues h2 { color:#b3261e; margin-bottom:6px; }
+  .editor-issues .sub { color:#7a2e28; }
+  .editor-issue { border-top:1px solid #f4c9c4; padding:12px 0 2px; }
+  .editor-issue:first-of-type { border-top:0; }
+  .editor-issue-title { color:#b3261e; font-weight:800; font-size:14px; margin-bottom:8px; }
+  .editor-issue dl { display:grid; grid-template-columns:auto 1fr; gap:5px 12px; margin:0; font-size:12px; }
+  .editor-issue dt { color:#8c2e27; font-weight:800; white-space:nowrap; }
+  .editor-issue dd { margin:0; color:#7a2e28; word-break:break-word; }
+  .editor-issue-cause { margin-top:9px; padding:8px 10px; border-left:4px solid #d93025; background:#fff0ee; color:#8c1d18; font-weight:700; font-size:12px; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set custom_headers = custom_headers or [] %}
+<h1>Modifier la fiche</h1>
+<div class="sub filename">{{ filename }}</div>
+
+<div class="toolbar">
+  <button class="btn blue" id="saveButton" type="button">Enregistrer et régénérer le PDF</button>
+  <button class="btn green" id="savePrintButton" type="button">Enregistrer puis imprimer</button>
+  <button class="btn light" id="previewButton" type="button">Actualiser l’aperçu PDF</button>
+  <button class="btn light" id="addRowButton" type="button">Ajouter une ligne</button>
+  <button class="btn light" id="addColumnButton" type="button">Ajouter une colonne</button>
+  <button class="btn light" id="removeColumnButton" type="button">Retirer la dernière colonne</button>
+  <select id="articleSelect" class="btn light" aria-label="Article"></select>
+  <a class="btn light" href="{{ url_for('download', filename=filename) }}">Télécharger l’Excel</a>
+  <a class="btn light" href="{{ url_for('library') }}">Retour à la bibliothèque</a>
+  <a class="btn light" href="{{ url_for('generation_detail', generation_id=archive_id) if archive_id else url_for('generations') }}">Historique des versions</a>
+  <span id="saveStatus" style="color:#007a3d;font-weight:700;"></span>
+</div>
+
+{% if issues %}
+<div class="card editor-issues">
+  <h2>Problèmes détectés dans le fichier source</h2>
+  <div class="sub">Détail du contrôle automatique pour cette fiche. Corrigez le classeur source puis relancez la génération si nécessaire.</div>
+  {% for issue in issues %}
+  <div class="editor-issue">
+    <div class="editor-issue-title">{{ issue.missing or 'Anomalie détectée' }}</div>
+    <dl>
+      <dt>ETP / entité</dt><dd>{{ issue.entity or '—' }}</dd>
+      <dt>Période(s)</dt><dd>{{ issue.months or '—' }}</dd>
+      <dt>Type(s)</dt><dd>{{ issue.movement_types or '—' }}</dd>
+      <dt>Lignes</dt><dd>{{ issue.rows }}</dd>
+      <dt>Montant HT</dt><dd>{{ '%.2f'|format(issue.value or 0) }}</dd>
+      <dt>Détails</dt><dd>{{ issue.details or '—' }}</dd>
+      <dt>Suggestion</dt><dd>{{ issue.closest or '—' }}</dd>
+    </dl>
+    <div class="editor-issue-cause">{{ issue.cause }}</div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Informations de la fiche</h2>
+  <div class="editor-meta-grid">
+    {% set labels = {"10":"DOT", "11":"PÉRIODE (MM/AAAA)", "12":"N° (*)", "13":"Intitulé du projet", "14":"Code action projet", "15":"Date de lancement du projet", "16":"Note interne"} %}
+    {% for row, value in metadata.items() %}
+    <label class="field {{ 'field-wide' if row|string in ['13', '16'] else '' }}">{{ labels.get(row|string, 'Information ' ~ row) }}
+      <input data-metadata="{{ row }}" value="{{ value }}">
+    </label>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="editor-layout">
+  <div class="card">
+    <h2>Tableau Canevas 2 — édition</h2>
+    <div class="table-wrap">
+      <table class="editor-table" id="editorTable">
+        <thead>
+          <tr>
+            <th rowspan="2">{{ headers.get('A18') or headers.get('A17') or 'A' }}</th>
+            <th rowspan="2">{{ headers.get('B18') or headers.get('B17') or 'B' }}</th>
+            <th colspan="5">{{ headers.get('C17') or 'Dotation HT (Sortie)' }}</th>
+            <th colspan="4">{{ headers.get('H17') or 'Réintégration HT' }}</th>
+            <th colspan="4">{{ headers.get('L17') or 'Ajustement HT' }}</th>
+            {% if custom_headers %}
+            <th colspan="{{ custom_headers|length }}" class="custom-group">COLONNES SUPPLÉMENTAIRES</th>
+            {% endif %}
+            <th rowspan="2">{{ headers.get('P18') or headers.get('P17') or 'P' }}</th>
+          </tr>
+          <tr>
+            {% for letter in ['C','D','E','F','G','H','I','J','K','L','M','N','O'] %}
+            <th>{{ headers.get(letter ~ '18') or letter }}</th>
+            {% endfor %}
+            {% for header in custom_headers %}
+            <th class="custom-header">{{ header }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody id="editorBody">
+          {% for row in rows %}
+          <tr class="edit-row" data-code="{{ row.code }}" data-row="{{ row.row }}">
+            {% for cell in row.cells %}
+            <td>
+              <input data-col="{{ cell.col }}" value="{{ cell.value }}" {% if cell.readonly %}disabled title="Cellule fusionnée : modifiez la première ligne"{% endif %}>
+            </td>
+            {% endfor %}
+          </tr>
+          {% else %}
+          <tr><td colspan="{{ 16 + custom_headers|length }}" class="empty">Aucune ligne éditable.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card live-preview">
+    <h2>Aperçu en direct</h2>
+    <div class="sub">Totals recalculés instantanément pendant la saisie.</div>
+    <div class="table-wrap" id="livePreview"></div>
+  </div>
+</div>
+
+<div class="card pdf-preview-card">
+  <h2>Aperçu PDF</h2>
+  <div class="sub">Rendu Canevas 2 fidèle au fichier généré. L’aperçu occupe toute la largeur sous les deux tableaux.</div>
+  <div class="pdf-preview-toolbar">
+    <button class="btn light" id="previewFullscreenButton" type="button">Plein écran</button>
+    <button class="btn light" id="previewOpenButton" type="button">Ouvrir le PDF</button>
+    <span class="sub">Zoom PDF 160 % — vous pouvez aussi redimensionner le cadre.</span>
+  </div>
+  <iframe id="pdfPreview" class="preview-frame" title="Aperçu PDF" src="{{ ('/voir/' ~ pdf_filename) if pdf_filename else 'about:blank' }}"></iframe>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const saveUrl = {{ url_for('save_excel', filename=filename)|tojson }};
+  const previewUrl = {{ url_for('apercu_pdf', filename=filename)|tojson }};
+  let printUrl = {{ (url_for('view_file', filename=pdf_filename) if pdf_filename else '')|tojson }};
+  const saveStatus = document.getElementById("saveStatus");
+  const editorBody = document.getElementById("editorBody");
+  const editorTable = document.getElementById("editorTable");
+  const livePreview = document.getElementById("livePreview");
+  const pdfPreview = document.getElementById("pdfPreview");
+  const articleSelect = document.getElementById("articleSelect");
+  let customHeaders = {{ custom_headers|tojson }};
+  let previewTimer = 0;
+  let previewSequence = 0;
+  let previewController = null;
+
+  function fileUrl(path) {
+    return "/voir/" + String(path || "").split("/").map(encodeURIComponent).join("/");
+  }
+
+  function setPdfPreview(url) {
+    const target = String(url || "");
+    if (!target || target === "about:blank") {
+      pdfPreview.src = "about:blank";
+      return;
+    }
+    const separator = target.includes("#") ? "&" : "#";
+    pdfPreview.src = target + separator + "toolbar=1&navpanes=0&scrollbar=1&zoom=100";
+  }
+
+  function rows() { return Array.from(editorBody.querySelectorAll(".edit-row")); }
+  function valueOf(row, col) {
+    const input = row.querySelector(`input[data-col="${col}"]`);
+    return input ? input.value.trim() : "";
+  }
+  function number(value) { return Number(String(value || "0").replace(",", ".").replace(/\s/g, "")) || 0; }
+  function money(value) { return number(value).toLocaleString("fr-FR", {minimumFractionDigits:2, maximumFractionDigits:2}); }
+  function customLetters() { return customHeaders.map((_, index) => String.fromCharCode(81 + index)); }
+  function codes() {
+    const result = [];
+    rows().forEach(row => {
+      const code = valueOf(row, "A");
+      if (code && !result.includes(code)) result.push(code);
+    });
+    return result;
+  }
+  function refreshArticleOptions() {
+    const selected = articleSelect.value;
+    articleSelect.innerHTML = codes().map(code => `<option value="${code.replace(/"/g, "&quot;")}">${code.replace(/</g, "&lt;")}</option>`).join("");
+    if (selected && codes().includes(selected)) articleSelect.value = selected;
+  }
+
+  function collectPayload() {
+    const metadata = {};
+    document.querySelectorAll("[data-metadata]").forEach(input => { metadata[input.dataset.metadata] = input.value.trim(); });
+    const articles = [];
+    let current = null;
+    rows().forEach(row => {
+      const code = valueOf(row, "A");
+      if (code) {
+        current = { code, designation: valueOf(row, "B"), rows: [] };
+        articles.push(current);
+      }
+      if (!current) return;
+      current.rows.push({
+        sortie: [valueOf(row,"C"), valueOf(row,"D"), valueOf(row,"E"), valueOf(row,"F")],
+        reintegration: [valueOf(row,"H"), valueOf(row,"I"), valueOf(row,"J")],
+        adjustment: [valueOf(row,"L"), valueOf(row,"M"), valueOf(row,"N"), valueOf(row,"O")],
+        customs: customLetters().map(letter => valueOf(row, letter))
+      });
+    });
+    return { metadata, custom_headers: customHeaders, articles };
+  }
+
+  function renderLivePreview() {
+    const letters = customLetters();
+    const heading = ["Code", "Désignation", "S.", "R.", "Aj.", ...customHeaders.map((name, i) => name || `Obs ${i+1}`), "Total"];
+    let html = `<table><thead><tr>${heading.map(item => `<th>${String(item).replace(/</g,"&lt;")}</th>`).join("")}</tr></thead><tbody>`;
+    let currentCode = "";
+    let currentTotal = 0;
+    let firstForCode = true;
+    function flush() {
+      if (currentCode) html += `<tr><td><strong>${currentCode.replace(/</g,"&lt;")}</strong></td><td></td><td></td><td></td><td></td>${customHeaders.map(() => "<td></td>").join("")}<td><strong>${money(currentTotal)}</strong></td></tr>`;
+    }
+    rows().forEach(row => {
+      const code = valueOf(row, "A");
+      if (code) {
+        flush();
+        currentCode = code;
+        currentTotal = 0;
+        firstForCode = true;
+      }
+      const sortie = number(valueOf(row,"E")) * number(valueOf(row,"F"));
+      const reintegration = number(valueOf(row,"I")) * number(valueOf(row,"J"));
+      const plus = number(valueOf(row,"N"));
+      const minus = number(valueOf(row,"O"));
+      currentTotal += sortie - reintegration + plus - minus;
+      html += `<tr><td>${firstForCode && code ? code.replace(/</g,"&lt;") : ""}</td><td>${(firstForCode ? valueOf(row,"B") : "").replace(/</g,"&lt;")}</td><td>${money(sortie)}</td><td>${money(reintegration)}</td><td>${money(plus - minus)}</td>${letters.map(letter => `<td>${valueOf(row,letter).replace(/</g,"&lt;")}</td>`).join("")}<td>${money(sortie - reintegration + plus - minus)}</td></tr>`;
+      firstForCode = false;
+    });
+    flush();
+    html += "</tbody></table>";
+    livePreview.innerHTML = html;
+  }
+
+  function makeInput(letter, value="") {
+    return `<td><input data-col="${letter}" value="${String(value).replace(/"/g,"&quot;")}" title="Colonne ${letter}"></td>`;
+  }
+
+  function addRow() {
+    const code = articleSelect.value || codes()[0];
+    if (!code) { saveStatus.textContent = "Ajoutez d’abord un code article."; return; }
+    const all = rows();
+    const indexes = all.map((row, index) => valueOf(row, "A") === code ? index : -1).filter(index => index >= 0);
+    if (!indexes.length) return;
+    const lastIndex = indexes[indexes.length - 1];
+    const template = all[lastIndex];
+    const fresh = document.createElement("tr");
+    fresh.className = "edit-row";
+    fresh.dataset.code = code;
+    fresh.innerHTML = Array.from(template.querySelectorAll("input")).map(input => makeInput(input.dataset.col)).join("");
+    template.after(fresh);
+    renumberRows();
+    refreshArticleOptions();
+    articleSelect.value = code;
+    renderLivePreview();
+  }
+
+  function renumberRows() {
+    rows().forEach((row, index) => {
+      row.dataset.row = String(19 + index);
+      row.querySelectorAll("input").forEach(input => { input.dataset.coordinate = `${input.dataset.col}${19 + index}`; });
+    });
+  }
+
+  function addColumn() {
+    if (customHeaders.length >= 3) { saveStatus.textContent = "Trois colonnes supplémentaires maximum."; return; }
+    const letter = String.fromCharCode(81 + customHeaders.length);
+    const name = `Observation ${customHeaders.length + 1}`;
+    customHeaders.push(name);
+    const headRows = editorTable.querySelectorAll("thead tr");
+    let group = editorTable.querySelector(".custom-group");
+    if (group) {
+      group.colSpan = customHeaders.length;
+    } else {
+      group = document.createElement("th");
+      group.className = "custom-group";
+      group.colSpan = 1;
+      group.textContent = "COLONNES SUPPLÉMENTAIRES";
+      headRows[0].insertBefore(group, headRows[0].lastElementChild);
+    }
+    const subHeader = document.createElement("th");
+    subHeader.className = "custom-header";
+    subHeader.textContent = name;
+    headRows[1].appendChild(subHeader);
+    rows().forEach(row => {
+      const input = row.querySelector('input[data-col="P"]');
+      input.closest("td").insertAdjacentHTML("beforebegin", makeInput(letter));
+    });
+    renderLivePreview();
+  }
+
+  function removeColumn() {
+    if (!customHeaders.length) return;
+    customHeaders.pop();
+    const group = editorTable.querySelector(".custom-group");
+    const subHeaders = editorTable.querySelectorAll(".custom-header");
+    if (customHeaders.length && group) group.colSpan = customHeaders.length;
+    if (!customHeaders.length && group) group.remove();
+    if (subHeaders.length) subHeaders[subHeaders.length - 1].remove();
+    const letter = String.fromCharCode(81 + customHeaders.length);
+    rows().forEach(row => {
+      const input = row.querySelector(`input[data-col="${letter}"]`);
+      if (input) input.closest("td").remove();
+    });
+    renderLivePreview();
+  }
+
+  async function readJson(response) {
+    const text = await response.text();
+    try { return JSON.parse(text); }
+    catch (error) { throw new Error(text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160)); }
+  }
+
+  async function save(thenPrint) {
+    if (previewController) previewController.abort();
+    clearTimeout(previewTimer);
+    saveStatus.textContent = "Enregistrement…";
+    try {
+      await window.runWithWorking("Enregistrement et génération du PDF…", async taskId => {
+        const headers = {"Content-Type":"application/json"};
+        if (taskId) headers["X-Task-Id"] = taskId;
+        const response = await fetch(saveUrl, {
+          method:"POST",
+          headers:headers,
+          body:JSON.stringify(collectPayload())
+        });
+        const data = await readJson(response);
+        if (!response.ok || data.status !== "ok") throw new Error(data.error || "Erreur d’enregistrement");
+        printUrl = data.pdf ? fileUrl(data.pdf) : "";
+        setPdfPreview(printUrl);
+      });
+      saveStatus.textContent = "Enregistré. PDF régénéré.";
+      if (thenPrint && printUrl) window.open(printUrl, "_blank", "noopener");
+    } catch (error) { window.hideWorking(); saveStatus.textContent = "Erreur : " + error.message; }
+  }
+
+  async function fetchPdfPreview(taskId, signal) {
+    const headers = {"Content-Type":"application/json"};
+    if (taskId) headers["X-Task-Id"] = taskId;
+    const response = await fetch(previewUrl, {
+      method:"POST",
+      headers:headers,
+      body:JSON.stringify(collectPayload()),
+      signal:signal
+    });
+    const data = await readJson(response);
+    if (!response.ok || data.status !== "ok" || !data.preview_url) {
+      throw new Error(data.error || "Aperçu indisponible");
+    }
+    return data.preview_url;
+  }
+
+  async function refreshPdfPreview(withOverlay = false) {
+    if (previewController) previewController.abort();
+    previewController = new AbortController();
+    const controller = previewController;
+    const requestId = ++previewSequence;
+    saveStatus.textContent = "Aperçu PDF en cours…";
+    try {
+      const serverPreviewUrl = withOverlay
+        ? await window.runTask("Préparation de l’aperçu PDF…", async taskId => await fetchPdfPreview(taskId, controller.signal))
+        : await fetchPdfPreview(null, controller.signal);
+      if (requestId !== previewSequence) return;
+      setPdfPreview(serverPreviewUrl);
+      saveStatus.textContent = "Aperçu PDF actualisé.";
+    } catch (error) {
+      if (requestId !== previewSequence || error.name === "AbortError") return;
+      if (printUrl) {
+        setPdfPreview(printUrl);
+        saveStatus.textContent = "Aperçu temporaire indisponible — PDF généré affiché.";
+      } else {
+        setPdfPreview("");
+        saveStatus.textContent = "Erreur : " + error.message;
+      }
+    } finally {
+      if (previewController === controller) previewController = null;
+    }
+  }
+
+  function schedulePdfPreview() {
+    clearTimeout(previewTimer);
+    saveStatus.textContent = "Modification détectée — aperçu en attente…";
+    previewTimer = setTimeout(() => refreshPdfPreview(false), 1500);
+  }
+
+  document.getElementById("saveButton").addEventListener("click", () => save(false));
+  document.getElementById("savePrintButton").addEventListener("click", () => save(true));
+  document.getElementById("previewButton").addEventListener("click", () => {
+    clearTimeout(previewTimer);
+    refreshPdfPreview(true);
+  });
+  document.getElementById("addRowButton").addEventListener("click", () => { addRow(); schedulePdfPreview(); });
+  document.getElementById("addColumnButton").addEventListener("click", () => { addColumn(); schedulePdfPreview(); });
+  document.getElementById("removeColumnButton").addEventListener("click", () => { removeColumn(); schedulePdfPreview(); });
+  editorBody.addEventListener("input", () => { renderLivePreview(); schedulePdfPreview(); });
+  document.querySelectorAll("[data-metadata]").forEach(input => input.addEventListener("input", schedulePdfPreview));
+  document.getElementById("previewFullscreenButton").addEventListener("click", () => {
+    const card = document.querySelector(".pdf-preview-card");
+    if (document.fullscreenElement) {
+      document.exitFullscreen();
+    } else if (card && card.requestFullscreen) {
+      card.requestFullscreen();
+    }
+  });
+  document.getElementById("previewOpenButton").addEventListener("click", () => {
+    if (pdfPreview.src && pdfPreview.src !== "about:blank") window.open(pdfPreview.src, "_blank", "noopener");
+  });
+  window.addEventListener("pagehide", () => {
+    clearTimeout(previewTimer);
+    if (previewController) previewController.abort();
+  });
+  refreshArticleOptions();
+  renderLivePreview();
+  setPdfPreview(printUrl);
+  refreshPdfPreview();
+</script>
+{% endblock %}

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Tableau de bord — Algérie Télécom{% endblock %}
+{% block crumb %}Tableau de bord{% endblock %}
+
+{% block content %}
+<div class="card hero">
+  <div class="hero-grid">
+    <div>
+      <div class="hero-eyebrow">PIPELINE CANEVAS 2 · LUALATEX & EXCEL</div>
+      <h1>Centre de génération des fiches</h1>
+      <div class="sub">Un seul classeur de mouvements. La génération compile les fiches PDF Canevas 2 en parallèle sur tous les cœurs disponibles avec suivi temps réel et historique complet.</div>
+      <form id="generationForm" action="/generer" method="post" enctype="multipart/form-data" class="drop">
+        <label for="source_file" style="display:block;font-weight:700;font-size:13px;color:#fff;margin-bottom:9px;">Classeur source des mouvements (.xlsx, .xlsm)</label>
+        <input id="source_file" type="file" name="source_file" accept=".xlsx,.xlsm">
+        <input type="hidden" name="incremental_form" value="1">
+        <input type="hidden" name="excel_form" value="1">
+        <label style="display:flex;align-items:flex-start;gap:9px;margin-top:12px;font-size:12px;line-height:1.5;color:#e2eeff;cursor:pointer;">
+          <input id="incremental" type="checkbox" name="incremental" value="1" checked style="width:auto;margin:3px 0 0;">
+          <span><strong>Mise à jour incrémentale</strong> — ajoute les nouveaux mois et actualise les lignes modifiées sans reconstruire l’historique.</span>
+        </label>
+        <label style="display:flex;align-items:flex-start;gap:9px;margin-top:8px;font-size:12px;line-height:1.5;color:#e2eeff;cursor:pointer;">
+          <input id="generate_excel" type="checkbox" name="generate_excel" value="1" style="width:auto;margin:3px 0 0;">
+          <span><strong>Générer aussi les classeurs Excel</strong> — crée les fichiers .xlsx éditables en parallèle des PDF.</span>
+        </label>
+        <button type="submit" class="btn">Lancer la génération Canevas 2 →</button>
+      </form>
+    </div>
+    <div class="hero-badges">
+      <span><strong style="color:#4ade80;">✓</strong> Canevas 2 officiel intégré et audité</span>
+      <span><strong style="color:#4ade80;">✓</strong> Historique complet & régénération ciblée</span>
+      <span><strong style="color:#4ade80;">✓</strong> Édition directe, colonnes dynamiques & calculs</span>
+      <span><strong style="color:#4ade80;">✓</strong> Aperçu PDF haute fidélité avant validation</span>
+      <span><strong style="color:#93c5fd;">◉</strong> Source active : {{ source_name }}</span>
+    </div>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat"><strong>{{ stats.files }}</strong><span>Fiches indexées</span></div>
+  <div class="stat"><strong>{{ stats.xlsx }}</strong><span>Excel réellement créés</span></div>
+  <div class="stat green"><strong>{{ stats.pdf }}</strong><span>PDF réellement générés</span></div>
+  <div class="stat"><strong>{{ stats.categories|length }}</strong><span>Catégories actives</span></div>
+  <div class="stat"><strong class="filename" style="font-size:14px;">{{ stats.generation[:8] or '—' }}</strong><span>Génération actuelle</span></div>
+  <div class="stat"><strong>{{ stats.archives }}</strong><span>Générations archivées</span></div>
+</div>
+
+{% if stats.generation and stats.files %}
+<div class="card">
+  <h2>Fichiers manquants</h2>
+  <div class="sub"><strong>{{ stats.files }} fiche(s) indexée(s)</strong> · <strong>{{ stats.xlsx }} Excel créé(s)</strong> · <strong>{{ stats.pdf }} PDF généré(s)</strong>. Les fichiers manquants sont recréés avec leurs données d’origine ; les aperçus restent temporaires.</div>
+  <div class="toolbar">
+    {% if stats.missing %}
+    <a class="btn blue" href="{{ url_for('traitements') }}">Gérer la régénération ({{ stats.missing }} fichier(s) manquant(s))</a>
+    {% endif %}
+    <a class="btn green" href="{{ url_for('print_queue') }}">Ouvrir l’impression groupée</a>
+    <a class="btn light" href="{{ url_for('library') }}">Voir la bibliothèque</a>
+  </div>
+  <div class="sub">La progression exacte, la pause et la reprise se font depuis la page « Suivi des traitements ».</div>
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Répartition par catégorie</h2>
+    {% set max_count = stats.categories[0][1] if stats.categories else 1 %}
+    {% for name, count in stats.categories %}
+    <div class="bar-row">
+      <span><a href="{{ url_for('print_queue', category=name) }}" title="Imprimer cette catégorie">{{ name }}</a></span>
+      <div class="bar-track"><div class="bar-fill" style="width:{{ (count / max_count * 100)|round|int }}%"></div></div>
+      <strong>{{ count }}</strong>
+    </div>
+    {% else %}
+    <div class="empty">Aucune donnée.</div>
+    {% endfor %}
+  </div>
+  <div class="card">
+    <h2>Derniers mois générés</h2>
+    {% set max_month = stats.months[-1][1] if stats.months else 1 %}
+    {% for name, count in stats.months %}
+    <div class="bar-row">
+      <span><a href="{{ url_for('print_queue', month=name) }}" title="Imprimer ce mois">{{ name or 'Sans mois' }}</a></span>
+      <div class="bar-track"><div class="bar-fill" style="width:{{ (count / max_month * 100)|round|int }}%"></div></div>
+      <strong>{{ count }}</strong>
+    </div>
+    {% else %}
+    <div class="empty">Aucune donnée.</div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Accès rapides</h2>
+  <div class="quick">
+    <a href="{{ url_for('library') }}">Ouvrir la bibliothèque structurée</a>
+    <a href="{{ url_for('traitements') }}">Suivre les traitements en cours</a>
+    <a href="{{ url_for('generations') }}">Consulter l’historique des générations</a>
+    <a href="{{ url_for('export_page') }}">Exporter les fiches sélectionnées</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const generationForm = document.getElementById("generationForm");
+  const generationButton = generationForm.querySelector("button[type=submit]");
+  generationForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    generationButton.disabled = true;
+    generationButton.textContent = "Lancement…";
+    try {
+      const response = await fetch("/generate_partb", { method: "POST", body: new FormData(generationForm) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Erreur lors du lancement");
+      window.location.assign("/traitements?job=" + encodeURIComponent(data.job_id));
+    } catch (error) {
+      generationButton.disabled = false;
+      generationButton.textContent = "Générer les PDF";
+      window.alert("Impossible de lancer la génération : " + error.message);
+    }
+  });
+</script>
+{% endblock %}

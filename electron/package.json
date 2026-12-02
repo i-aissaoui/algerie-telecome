@@ -1,0 +1,67 @@
+{
+  "name": "fiches-alg-telecom",
+  "version": "1.0.0",
+  "description": "Application de generation des fiches Algerie Telecom",
+  "main": "main.js",
+  "author": "Algérie Télécom",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.algerietelecom.fiches",
+    "productName": "Fiches Alg Telecom",
+    "artifactName": "Fiches Alg Telecom Setup.exe",
+    "compression": "store",
+    "electronLanguages": ["en-US", "fr"],
+    "asar": true,
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "build/icon.ico"
+    ],
+    "extraResources": [
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      },
+      {
+        "from": "../offline_payload",
+        "to": ".",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "shortcutName": "Fiches Alg Telecom",
+      "include": "build/cleanup.nsh"
+    }
+  }
+}

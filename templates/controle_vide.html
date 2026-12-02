@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Contrôle — Algérie Télécom{% endblock %}
+{% block crumb %}Contrôle{% endblock %}
+
+{% block content %}
+<h1>Contrôle des anomalies</h1>
+<p class="sub">Le contrôle analyse les mouvements de la génération courante. Aucune génération n’est encore disponible dans cet espace de travail.</p>
+<div class="card" style="padding:24px;">
+  <h2>Aucune donnée à contrôler</h2>
+  <p class="sub">Lancez une génération depuis le tableau de bord. Le contrôle, la synthèse et le rapport d’anomalies seront ensuite disponibles ici.</p>
+  <a class="btn blue" href="{{ url_for('index') }}">Aller au tableau de bord</a>
+</div>
+{% endblock %}

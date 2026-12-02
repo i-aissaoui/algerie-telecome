@@ -1,0 +1,6 @@
+Flask>=3.0
+openpyxl>=3.1
+num2words>=0.5.13
+Pillow>=10.0
+pypdf>=6.0
+PyInstaller>=6.0

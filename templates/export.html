@@ -1,0 +1,438 @@
+{% extends "base.html" %}
+{% block title %}Export — Algérie Télécom{% endblock %}
+{% block crumb %}Export{% endblock %}
+
+{% block head %}
+<style>
+  .export-summary { display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 16px; }
+  .export-summary span { background:#eef5fc;border:1px solid #d7e7f7;border-radius:99px;padding:6px 12px;font-size:13px;color:#26323d; }
+  .export-summary strong { color:#0055a5; }
+  .export-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;align-items:end; }
+  .export-grid label { display:flex;flex-direction:column;gap:6px;font-size:13px;color:#5b6770; }
+  .export-grid select,.export-grid input[type="text"] { padding:9px 10px;border:1px solid #d5e4f4;border-radius:8px;background:#fff;color:#26323d; }
+  .export-options { display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:16px; }
+  .export-options label { display:flex;align-items:center;gap:8px;font-size:13px;color:#26323d; }
+  .export-folder { display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:14px; }
+  .export-folder label { display:flex;flex-direction:column;gap:6px;font-size:13px;color:#5b6770;flex:1;min-width:260px; }
+  .export-folder input { padding:9px 10px;border:1px solid #d5e4f4;border-radius:8px; }
+  .export-list-head { display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap; }
+  .export-list-actions { display:flex;gap:8px;flex-wrap:wrap; }
+  .export-table-wrap { overflow:auto;max-height:52vh;border:1px solid var(--line);border-radius:10px;margin-top:12px; }
+  .export-table { width:100%;border-collapse:collapse;font-size:13px; }
+  .export-table th { position:sticky;top:0;background:#f4f8fc;text-align:left;padding:10px;color:#5b6770;white-space:nowrap; }
+  .export-table td { padding:9px 10px;border-top:1px solid var(--line);vertical-align:middle; }
+  .export-table tr:hover td { background:#f8fbfe; }
+  .export-table .filename { font-weight:600;color:#26323d;word-break:break-word; }
+  .status-pill { display:inline-block;padding:3px 8px;border-radius:99px;font-size:12px;white-space:nowrap; }
+  .status-ok { background:#e7f7ee;color:#137a43; }
+  .status-missing { background:#fff0e7;color:#a24d14; }
+  .export-groups { max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:12px;padding:10px;background:#fff; }
+  .export-folder-card { border:1px solid #dbe4ee;border-radius:10px;margin-bottom:8px;overflow:hidden; }
+  .export-folder-card > summary { cursor:pointer;padding:11px 14px;background:#eef5fc;color:var(--blue);font-weight:800;display:flex;align-items:center;gap:10px; }
+  .export-folder-card > summary:hover { background:#e3effb; }
+  .export-month-card { margin:8px 10px 10px;border:1px solid #e3ebf4;border-left:4px solid var(--blue);border-radius:9px;overflow:hidden; }
+  .export-month-card > summary { cursor:pointer;padding:8px 12px;background:#f8fbfe;color:#37424d;font-weight:700; }
+  .export-month-card > summary:hover { background:#eef5fc; }
+  .export-count { background:var(--blue);color:#fff;border-radius:99px;padding:2px 9px;font-size:11px; }
+  .export-count.green { background:var(--green); }
+  .export-month-card table { font-size:12px; }
+  .export-month-card th { position:static;background:#f4f8fc; }
+  .export-empty { padding:40px;text-align:center;color:var(--muted); }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>Export des fiches</h1>
+<div class="sub">Exportez uniquement les fiches sélectionnées, regroupées par mois, par dossier de stockage ou par dossier + mois. La sélection reste active même quand vous changez de filtre.</div>
+
+<div class="card">
+  <h2>Filtres et regroupement</h2>
+  <div id="exportSummary" class="export-summary"><span>Chargement du catalogue…</span></div>
+  <form id="exportForm" class="export-form">
+    <input type="hidden" name="selected" id="exportSelected">
+    <div class="export-grid">
+      <label>Regroupement
+        <select name="grouping" id="exportGrouping">
+          <option value="category_month">Dossier + mois</option>
+          <option value="month">Mois</option>
+          <option value="category">Dossier</option>
+        </select>
+      </label>
+      <label>Dossier de stockage
+        <select id="exportFolder">
+          <option value="">Tous les dossiers</option>
+        </select>
+      </label>
+      <label>Catégorie
+        <select name="category" id="exportCategory">
+          <option value="">Toutes les catégories</option>
+        </select>
+      </label>
+      <label>Mois
+        <select name="month" id="exportMonth">
+          <option value="">Tous les mois</option>
+        </select>
+      </label>
+      <label>Recherche
+        <input type="text" id="exportSearch" placeholder="Fiche, entité ou projet…">
+      </label>
+    </div>
+    <div class="export-options">
+      <label><input type="checkbox" name="include_excel" id="exportIncludeExcel" checked> Inclure les Excel</label>
+      <label><input type="radio" name="mode" value="zip" checked> Fichier ZIP</label>
+      <label><input type="radio" name="mode" value="folder"> Copier dans un dossier</label>
+    </div>
+    <div id="exportFolderBlock" class="export-folder" hidden>
+      <label>Dossier de destination
+        <input type="text" id="exportDestination" name="folder" placeholder="Chemin du dossier">
+      </label>
+      <button class="btn light" id="exportBrowse" type="button">Parcourir…</button>
+    </div>
+    <div style="margin-top:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <button class="btn green" type="submit">Exporter la sélection</button>
+      <button class="btn light" id="exportPackFull" type="button">Pack complet — tout, ZIP dossier / mois</button>
+      <span id="exportStatus" class="sub"></span>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="export-list-head">
+    <div>
+      <h2>Fiches à exporter</h2>
+      <div id="exportListStatus" class="sub">Chargement…</div>
+    </div>
+    <div class="export-list-actions no-print">
+      <button class="btn light" id="exportSelectAll" type="button">Tout sélectionner</button>
+      <button class="btn light" id="exportSelectVisible" type="button">Sélectionner les visibles</button>
+      <button class="btn light" id="exportClearVisible" type="button">Désélectionner les visibles</button>
+      <button class="btn light" id="exportInvertVisible" type="button">Inverser les visibles</button>
+      <button class="btn light" id="exportExpandAll" type="button">Tout déplier</button>
+      <button class="btn light" id="exportCollapseAll" type="button">Tout replier</button>
+    </div>
+  </div>
+  <div id="exportRows" class="export-groups">
+    <div class="export-empty">Chargement du catalogue…</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const exportForm = document.getElementById("exportForm");
+  const exportRows = document.getElementById("exportRows");
+  const exportStatus = document.getElementById("exportStatus");
+  const exportListStatus = document.getElementById("exportListStatus");
+  const exportSummary = document.getElementById("exportSummary");
+  const categorySelect = document.getElementById("exportCategory");
+  const folderSelect = document.getElementById("exportFolder");
+  const monthSelect = document.getElementById("exportMonth");
+  const searchInput = document.getElementById("exportSearch");
+  const selectedInput = document.getElementById("exportSelected");
+  const folderBlock = document.getElementById("exportFolderBlock");
+  const destination = document.getElementById("exportDestination");
+
+  const exportState = { files: [], selected: new Set() };
+
+  function text(value, fallback) {
+    const valueText = String(value == null ? "" : value).trim();
+    return valueText || fallback || "—";
+  }
+
+  function folderOf(item) {
+    return text(item.storage_folder, "SECTION_INTERNE");
+  }
+
+  function statusPill(ok) {
+    const span = document.createElement("span");
+    span.className = "status-pill " + (ok ? "status-ok" : "status-missing");
+    span.textContent = ok ? "Disponible" : "À générer";
+    return span;
+  }
+
+  function fillSelect(select, values, allLabel) {
+    const current = select.value;
+    select.innerHTML = "";
+    const all = document.createElement("option");
+    all.value = "";
+    all.textContent = allLabel;
+    select.appendChild(all);
+    values.forEach(value => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
+    });
+    select.value = values.includes(current) ? current : "";
+  }
+
+  function visibleFiles() {
+    const folder = folderSelect.value;
+    const category = categorySelect.value;
+    const month = monthSelect.value;
+    const query = searchInput.value.trim().toLowerCase();
+    return exportState.files.filter(item => {
+      if (folder && folderOf(item) !== folder) return false;
+      if (category && item.category !== category) return false;
+      if (month && item.month !== month) return false;
+      if (!query) return true;
+      return [item.xlsx, item.entity, item.project, item.category, item.month, folderOf(item)]
+        .some(value => String(value || "").toLowerCase().includes(query));
+    });
+  }
+
+  function syncSelection() {
+    selectedInput.value = Array.from(exportState.selected).join(",");
+    exportListStatus.textContent =
+      exportState.selected.size + " fiche(s) sélectionnée(s) sur " + exportState.files.length + " au total." +
+      " · " + visibleFiles().length + " fiche(s) affichée(s).";
+    const selectedNode = document.getElementById("exportSummarySelected");
+    if (selectedNode) selectedNode.textContent = exportState.selected.size;
+  }
+
+  function countPill(value, green) {
+    const span = document.createElement("span");
+    span.className = "export-count" + (green ? " green" : "");
+    span.textContent = value + " fiche(s)";
+    return span;
+  }
+
+  function renderRows() {
+    const rows = visibleFiles();
+    exportRows.innerHTML = "";
+    if (!rows.length) {
+      const empty = document.createElement("div");
+      empty.className = "export-empty";
+      empty.textContent = "Aucune fiche ne correspond à ces filtres.";
+      exportRows.appendChild(empty);
+      syncSelection();
+      return;
+    }
+
+    const grouped = new Map();
+    rows.forEach(item => {
+      const folder = folderOf(item);
+      const month = text(item.month, "SANS_MOIS");
+      if (!grouped.has(folder)) grouped.set(folder, new Map());
+      const months = grouped.get(folder);
+      if (!months.has(month)) months.set(month, []);
+      months.get(month).push(item);
+    });
+
+    Array.from(grouped.keys()).sort().forEach(folder => {
+      const folderDetails = document.createElement("details");
+      folderDetails.className = "export-folder-card";
+      folderDetails.open = true;
+
+      const folderSummary = document.createElement("summary");
+      folderSummary.appendChild(document.createTextNode(folder));
+      folderSummary.appendChild(countPill(grouped.get(folder).size ? Array.from(grouped.get(folder).values()).reduce((total, list) => total + list.length, 0) : 0));
+      folderDetails.appendChild(folderSummary);
+
+      Array.from(grouped.get(folder).keys()).sort().forEach(month => {
+        const items = grouped.get(folder).get(month);
+        const monthDetails = document.createElement("details");
+        monthDetails.className = "export-month-card";
+
+        const monthSummary = document.createElement("summary");
+        monthSummary.appendChild(document.createTextNode(month));
+        monthSummary.appendChild(countPill(items.length, true));
+        monthDetails.appendChild(monthSummary);
+
+        const table = document.createElement("table");
+        table.className = "export-table";
+        const thead = document.createElement("thead");
+        thead.innerHTML = "<tr><th style='width:42px;'>✓</th><th>Fiche</th><th>Catégorie</th><th>Entité / projet</th><th>Excel</th><th>PDF</th></tr>";
+        const tbody = document.createElement("tbody");
+
+        items.forEach(item => {
+          const tr = document.createElement("tr");
+
+          const checkTd = document.createElement("td");
+          const check = document.createElement("input");
+          check.type = "checkbox";
+          check.className = "export-choice";
+          check.value = item.id;
+          check.checked = exportState.selected.has(item.id);
+          checkTd.appendChild(check);
+          tr.appendChild(checkTd);
+
+          const name = document.createElement("td");
+          name.className = "filename";
+          name.textContent = text(item.xlsx, item.id);
+          tr.appendChild(name);
+
+          const categoryTd = document.createElement("td");
+          categoryTd.textContent = text(item.category, "—");
+          tr.appendChild(categoryTd);
+
+          const context = document.createElement("td");
+          context.textContent = [item.entity, item.project].filter(Boolean).join(" · ") || "—";
+          tr.appendChild(context);
+
+          const excelTd = document.createElement("td");
+          excelTd.appendChild(statusPill(Boolean(item.has_xlsx)));
+          tr.appendChild(excelTd);
+
+          const pdfTd = document.createElement("td");
+          pdfTd.appendChild(statusPill(Boolean(item.has_pdf)));
+          tr.appendChild(pdfTd);
+
+          tbody.appendChild(tr);
+        });
+
+        table.appendChild(thead);
+        table.appendChild(tbody);
+        monthDetails.appendChild(table);
+        folderDetails.appendChild(monthDetails);
+      });
+
+      exportRows.appendChild(folderDetails);
+    });
+    syncSelection();
+  }
+
+  async function loadCatalog() {
+    try {
+      const response = await fetch("/api/export_files", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Catalogue indisponible.");
+      exportState.files = data.files || [];
+      exportState.selected = new Set(exportState.files.map(item => item.id).filter(Boolean));
+      fillSelect(folderSelect, Array.from(new Set(exportState.files.map(folderOf).filter(Boolean))).sort(), "Tous les dossiers");
+      fillSelect(categorySelect, Array.from(new Set(exportState.files.map(item => item.category).filter(Boolean))).sort(), "Toutes les catégories");
+      fillSelect(monthSelect, Array.from(new Set(exportState.files.map(item => item.month).filter(Boolean))).sort(), "Tous les mois");
+      const params = new URLSearchParams(window.location.search);
+      const hasFilter = ["folder", "category", "month", "search"].some(key => params.has(key));
+      if (params.get("folder")) folderSelect.value = params.get("folder");
+      if (params.get("category")) categorySelect.value = params.get("category");
+      if (params.get("month")) monthSelect.value = params.get("month");
+      if (params.get("search")) searchInput.value = params.get("search");
+      if (hasFilter) {
+        exportState.selected = new Set(visibleFiles().map(item => item.id).filter(Boolean));
+      }
+      const excelCount = exportState.files.filter(item => item.has_xlsx).length;
+      const pdfCount = exportState.files.filter(item => item.has_pdf).length;
+      exportSummary.innerHTML = "";
+      [
+        ["Fiches", exportState.files.length, ""],
+        ["Excel prêts", excelCount, ""],
+        ["PDF prêts", pdfCount, ""],
+        ["Sélectionnées", exportState.selected.size, "exportSummarySelected"],
+      ].forEach(([label, value, id]) => {
+        const span = document.createElement("span");
+        const strong = document.createElement("strong");
+        if (id) strong.id = id;
+        strong.textContent = value;
+        span.appendChild(strong);
+        span.appendChild(document.createTextNode(" " + label));
+        exportSummary.appendChild(span);
+      });
+      renderRows();
+    } catch (error) {
+      exportSummary.textContent = error.message;
+      exportRows.innerHTML = "";
+      const empty = document.createElement("div");
+      empty.className = "export-empty";
+      empty.textContent = error.message;
+      exportRows.appendChild(empty);
+    }
+  }
+
+  function updateMode() {
+    const isFolder = exportForm.querySelector('input[name="mode"]:checked').value === "folder";
+    folderBlock.hidden = !isFolder;
+    destination.required = isFolder;
+  }
+
+  function setVisible(checked) {
+    visibleFiles().forEach(item => {
+      if (checked) exportState.selected.add(item.id);
+      else exportState.selected.delete(item.id);
+    });
+    renderRows();
+  }
+
+  document.querySelectorAll('input[name="mode"]').forEach(input => input.addEventListener("change", updateMode));
+  folderSelect.addEventListener("change", renderRows);
+  categorySelect.addEventListener("change", renderRows);
+  monthSelect.addEventListener("change", renderRows);
+  searchInput.addEventListener("input", renderRows);
+  exportRows.addEventListener("change", event => {
+    const choice = event.target.closest(".export-choice");
+    if (!choice) return;
+    if (choice.checked) exportState.selected.add(choice.value);
+    else exportState.selected.delete(choice.value);
+    syncSelection();
+  });
+  document.getElementById("exportBrowse").addEventListener("click", async () => {
+    try {
+      const folder = await window.chooseFolder();
+      if (folder) destination.value = folder;
+    } catch (error) { alert(error.message); }
+  });
+  document.getElementById("exportSelectAll").addEventListener("click", () => {
+    exportState.files.forEach(item => exportState.selected.add(item.id));
+    renderRows();
+  });
+  document.getElementById("exportSelectVisible").addEventListener("click", () => setVisible(true));
+  document.getElementById("exportClearVisible").addEventListener("click", () => setVisible(false));
+  document.getElementById("exportInvertVisible").addEventListener("click", () => {
+    visibleFiles().forEach(item => {
+      if (exportState.selected.has(item.id)) exportState.selected.delete(item.id);
+      else exportState.selected.add(item.id);
+    });
+    renderRows();
+  });
+  document.getElementById("exportExpandAll").addEventListener("click", () => {
+    exportRows.querySelectorAll("details").forEach(node => { node.open = true; });
+  });
+  document.getElementById("exportCollapseAll").addEventListener("click", () => {
+    exportRows.querySelectorAll("details").forEach(node => { node.open = false; });
+  });
+
+  document.getElementById("exportPackFull").addEventListener("click", () => {
+    exportState.files.forEach(item => exportState.selected.add(item.id));
+    document.getElementById("exportGrouping").value = "category_month";
+    document.getElementById("exportIncludeExcel").checked = true;
+    exportForm.querySelector('input[name="mode"][value="zip"]').checked = true;
+    syncSelection();
+    renderRows();
+    exportForm.requestSubmit();
+  });
+
+  exportForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!exportState.selected.size) {
+      exportStatus.textContent = "Sélectionnez au moins une fiche.";
+      return;
+    }
+    if (exportForm.querySelector('input[name="mode"]:checked').value === "folder" && !destination.value.trim()) {
+      exportStatus.textContent = "Choisissez un dossier de destination.";
+      return;
+    }
+    exportStatus.textContent = "";
+    const payload = new FormData(exportForm);
+    const grouping = document.getElementById("exportGrouping").value;
+    try {
+      const result = await window.runTask("Préparation de l’export…", async taskId => {
+        const headers = taskId ? { "X-Task-Id": taskId } : {};
+        const response = await fetch("/export/run", { method: "POST", headers: headers, body: payload });
+        return await readTaskResponse(response);
+      });
+      if (result.download) {
+        downloadBlob(result.download, "fiches_export_" + grouping + ".zip");
+        exportStatus.textContent = "ZIP téléchargé.";
+      } else {
+        exportStatus.textContent = result.copied + " fichier(s) copié(s) dans " + result.folder;
+      }
+    } catch (error) {
+      window.hideWorking();
+      exportStatus.textContent = "Erreur : " + error.message;
+    }
+  });
+
+  updateMode();
+  loadCatalog();
+</script>
+{% endblock %}

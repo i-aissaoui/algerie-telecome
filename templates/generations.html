@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Historique des générations — Algérie Télécom{% endblock %}
+{% block crumb %}Historique des générations{% endblock %}
+
+{% block content %}
+<h1>Historique des générations</h1>
+<div class="sub">Chaque génération réussie est conservée avec ses fichiers Excel, PDF et son rapport de contrôle. Supprimer une génération efface tous ses fichiers ; supprimer toutes les générations remet les statistiques à zéro.</div>
+
+{% if has_data %}
+<div class="toolbar">
+  <form method="post" action="{{ url_for('generations_delete_all') }}" onsubmit="return confirm('Supprimer toutes les générations et tous les fichiers générés ?');">
+    <button class="btn light" type="submit">Supprimer toutes les générations</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Identifiant</th>
+          <th>Date</th>
+          <th>Source</th>
+          <th class="num">Fiches</th>
+          <th class="num">Excel</th>
+          <th class="num">PDF</th>
+          <th class="actions">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in archives %}
+        <tr>
+          <td class="filename">{{ item.id[:8] }}…</td>
+          <td>{{ item.date }}</td>
+          <td>{{ item.source_name or '—' }}</td>
+          <td class="num">{{ item.count }}</td>
+          <td class="num">{{ item.xlsx }}</td>
+          <td class="num">{{ item.pdf }}</td>
+          <td class="actions">
+            <a class="btn blue" href="{{ url_for('generation_detail', generation_id=item.id) }}">Ouvrir</a>
+            <form method="post" action="{{ url_for('generation_delete', generation_id=item.id) }}" onsubmit="return confirm('Supprimer définitivement cette génération ?');">
+              <button class="btn light" type="submit">Supprimer</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="empty">Aucune génération archivée. Lancez une génération pour créer le premier historique.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

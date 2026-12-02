@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}File d’attente d’impression — Algérie Télécom{% endblock %}
+{% block crumb %}Impression groupée{% endblock %}
+
+{% block content %}
+<h1>File d’attente d’impression</h1>
+<div class="sub">Cochez plusieurs catégories, mois ou années : la liste se filtre instantanément. Le rapport des anomalies reste disponible dans la sélection, même après filtrage ; les fiches choisies sont fusionnées en un seul PDF classé par date.</div>
+
+<div class="card">
+  <h2>Filtrer avant impression</h2>
+  <div class="filter-grid">
+    <fieldset>
+      <legend>Catégories</legend>
+      <div class="filter-checks">
+        {% for value in categories %}<label><input type="checkbox" class="filter-checkbox" data-filter="category" value="{{ value }}" {% if value in active_categories %}checked{% endif %}> {{ value }}</label>{% endfor %}
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Mois</legend>
+      <div class="filter-checks">
+        {% for value in months %}<label><input type="checkbox" class="filter-checkbox" data-filter="month" value="{{ value }}" {% if value in active_months %}checked{% endif %}> {{ value }}</label>{% endfor %}
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Années</legend>
+      <div class="filter-checks">
+        {% for value in years %}<label><input type="checkbox" class="filter-checkbox" data-filter="year" value="{{ value }}" {% if value in active_years %}checked{% endif %}> {{ value }}</label>{% endfor %}
+      </div>
+    </fieldset>
+  </div>
+  <p class="sub"><span id="filteredCount" class="pill">0 résultat(s)</span> · <span class="pill">Fiches complètes : {{ files_ready }} / {{ files|length }}</span> · <span class="pill">PDF prêts : {{ pdf_ready }} / {{ files|length }}</span> · <span class="pill">Fichiers manquants : {{ missing_files }}</span></p>
+</div>
+
+<div class="card">
+  <form id="printQueueForm" class="js-pdf-form" method="post" action="{{ url_for('print_queue') }}">
+    <div class="toolbar">
+      <button class="btn green" type="submit" formaction="{{ url_for('print_group_pdf') }}" data-pdf-mode="print">Imprimer le groupe en 1 PDF</button>
+      <button class="btn light" type="submit" formaction="{{ url_for('print_group_pdf', download=1) }}" data-pdf-mode="download">Enregistrer le PDF groupé</button>
+      <button class="btn light" id="selectAll" type="button">Tout sélectionner</button>
+      <button class="btn light" id="clearAll" type="button">Tout désélectionner</button>
+      <label class="sub" style="display:flex;align-items:center;gap:6px;margin-left:8px;">Ordre d’impression
+        <select id="printOrder" name="order">
+          <option value="date_asc">Date : ancien → récent</option>
+          <option value="date_desc">Date : récent → ancien</option>
+        </select>
+      </label>
+      <span id="selectedCount" class="pill">0 sélectionné(s)</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:38px;"><input type="checkbox" id="master" aria-label="Tout sélectionner"></th>
+            <th>ETP / Section</th>
+            <th>Catégorie</th>
+            <th>Mois</th>
+            <th>Lot / Projet</th>
+            <th>Fichier PDF</th>
+            <th class="actions">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in files %}
+          {% if item.report %}
+          <tr data-report="1" data-category="" data-month="" data-year="">
+            <td><input type="checkbox" name="selected" value="{{ item.id }}" class="pdf-choice" aria-label="Sélectionner le rapport des anomalies"></td>
+            <td><strong>Rapport anomalies</strong></td>
+            <td>CONTRÔLE</td>
+            <td>Toutes</td>
+            <td style="word-break:break-word;">{{ item.project }}</td>
+            <td class="filename">{{ item.pdf_path.rsplit('/', 1)[-1] if item.pdf_path else '—' }}{% if not item.has_pdf %} <span class="pill">PDF à générer</span>{% else %} <span class="pill">Prêt</span>{% endif %}</td>
+            <td class="actions"><button class="btn blue js-generate-report" type="button">Générer le rapport</button></td>
+          </tr>
+          {% else %}
+          <tr data-category="{{ item.category }}" data-month="{{ item.month }}" data-year="{{ item.month[:4] }}">
+            <td><input type="checkbox" name="selected" value="{{ item.id }}" class="pdf-choice" aria-label="Sélectionner {{ item.xlsx }}"></td>
+            <td>{{ item.entity }}</td>
+            <td>{{ item.category }}</td>
+            <td>{{ item.month }}</td>
+            <td style="word-break:break-word;">{{ item.project }}</td>
+            <td class="filename">{{ item.pdf_path.rsplit('/', 1)[-1] if item.pdf_path else '—' }}{% if not item.has_pdf %} <span class="pill">PDF à générer</span>{% endif %}{% if not item.has_xlsx %} <span class="pill">Excel à générer</span>{% endif %}</td>
+            <td class="actions">
+              {% if not item.has_pdf or not item.has_xlsx %}<button class="btn blue js-generate-queue" type="button" data-id="{{ item.id }}">Générer la fiche</button>{% else %}<span class="pill">Prête</span>{% endif %}
+            </td>
+          </tr>
+          {% endif %}
+          {% else %}
+          <tr><td colspan="7" class="empty">Aucune fiche disponible. Lancez d’abord l’analyse d’un classeur de mouvements.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const rows = Array.from(document.querySelectorAll("tbody tr[data-category]"));
+  const filterBoxes = Array.from(document.querySelectorAll(".filter-checkbox"));
+  const countNode = document.getElementById("selectedCount");
+  const filteredNode = document.getElementById("filteredCount");
+  const master = document.getElementById("master");
+
+  function allChoices() { return rows.map(row => row.querySelector(".pdf-choice")).filter(Boolean); }
+  function visibleRows() { return rows.filter(row => !row.hidden); }
+  function visibleChoices() {
+    return visibleRows().map(row => row.querySelector(".pdf-choice")).filter(Boolean);
+  }
+
+  function updateCounts() {
+    const choices = visibleChoices();
+    const selected = allChoices().filter(item => item.checked).length;
+    const visibleChecked = choices.filter(item => item.checked).length;
+    countNode.textContent = selected + " sélectionné(s)";
+    filteredNode.textContent = visibleRows().length + " résultat(s)";
+    master.checked = choices.length > 0 && visibleChecked === choices.length;
+  }
+
+  function applyFilters() {
+    const selected = { category: new Set(), month: new Set(), year: new Set() };
+    filterBoxes.forEach(box => {
+      if (box.checked) selected[box.dataset.filter].add(box.value);
+    });
+    rows.forEach(row => {
+      const alwaysVisible = row.dataset.report === "1";
+      const match = alwaysVisible || (
+        (!selected.category.size || selected.category.has(row.dataset.category)) &&
+        (!selected.month.size || selected.month.has(row.dataset.month)) &&
+        (!selected.year.size || selected.year.has(row.dataset.year))
+      );
+      row.hidden = !match;
+    });
+    updateCounts();
+  }
+
+  filterBoxes.forEach(box => box.addEventListener("change", applyFilters));
+  document.getElementById("selectAll").addEventListener("click", () => {
+    allChoices().forEach(item => { item.checked = true; });
+    updateCounts();
+  });
+  document.getElementById("clearAll").addEventListener("click", () => {
+    allChoices().forEach(item => { item.checked = false; });
+    updateCounts();
+  });
+  master.addEventListener("change", () => {
+    visibleChoices().forEach(item => { item.checked = master.checked; });
+    updateCounts();
+  });
+  rows.forEach(row => {
+    const choice = row.querySelector(".pdf-choice");
+    if (choice) choice.addEventListener("change", updateCounts);
+  });
+
+  document.addEventListener("click", async event => {
+    const button = event.target.closest(".js-generate-report");
+    if (!button) return;
+    button.disabled = true;
+    button.textContent = "Génération…";
+    try {
+      await window.runWithWorking("Génération du rapport anomalies…", async taskId => {
+        const headers = taskId ? { "X-Task-Id": taskId } : {};
+        const response = await fetch("/anomalies/rapport?json=1", { method: "POST", headers: headers });
+        const data = await response.json();
+        if (!response.ok || data.status !== "ok") throw new Error(data.error || "Génération impossible.");
+      });
+      location.reload();
+    } catch (error) {
+      window.hideWorking();
+      alert(error.message);
+      button.disabled = false;
+      button.textContent = "Générer le rapport";
+    }
+  });
+
+  document.addEventListener("click", async event => {
+    const button = event.target.closest(".js-generate-queue");
+    if (!button) return;
+    const id = button.dataset.id;
+    if (!id) return;
+    button.disabled = true;
+    button.textContent = "Génération…";
+    try {
+      await window.runWithWorking("Génération de l’Excel et du PDF de la fiche…", async taskId => {
+        const headers = taskId ? { "X-Task-Id": taskId } : {};
+        const response = await fetch("/generer_fiche/" + encodeURIComponent(id) + "?json=1&excel=1", { method: "POST", headers: headers });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Génération impossible.");
+      });
+      location.reload();
+    } catch (error) {
+      window.hideWorking();
+      alert(error.message);
+      button.disabled = false;
+      button.textContent = "Générer la fiche";
+    }
+  });
+
+  applyFilters();
+</script>
+{% endblock %}

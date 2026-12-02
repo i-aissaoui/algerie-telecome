@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Génération terminée — Algérie Télécom{% endblock %}
+{% block crumb %}Génération terminée{% endblock %}
+
+{% block content %}
+<h1>Génération terminée</h1>
+<div class="sub">Source : {{ source_name }} · Génération {{ generation_id[:8] or job_id[:8] }}</div>
+
+<div class="stats">
+  <div class="stat"><strong>{{ stats.files }}</strong><span>Fiches indexées</span></div>
+  <div class="stat"><strong>{{ stats.xlsx }}</strong><span>Excel réellement créés</span></div>
+  <div class="stat green"><strong>{{ stats.pdf }}</strong><span>PDF réellement générés</span></div>
+  <div class="stat"><strong>{{ stats.missing }}</strong><span>Fichiers manquants</span></div>
+</div>
+
+<div class="card">
+  <h2>Que faire maintenant ?</h2>
+  <div class="quick">
+    <a href="{{ url_for('library') }}">Ouvrir la bibliothèque pour consulter, modifier ou régénérer une fiche</a>
+    <a href="{{ url_for('traitements', job=job_id) }}">Ouvrir le suivi des traitements</a>
+    <a href="{{ url_for('controle', job_id=job_id) }}">Contrôler les anomalies</a>
+    <a href="{{ url_for('export_page') }}">Exporter les fiches sélectionnées</a>
+  </div>
+  <p class="sub" style="margin-top:16px;margin-bottom:0;">Les actions d’impression groupée, de contrôle et d’export ont leur page dédiée dans le menu latéral.</p>
+</div>
+{% endblock %}

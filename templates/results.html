@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fiches générées — Algérie Télécom</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: #f2f6fb; color: #1f2933; }
+    header { background: #fff; border-bottom: 4px solid #00a651; padding: 16px 32px; display: flex; align-items: center; gap: 20px; }
+    header img { height: 48px; }
+    header a { margin-left: auto; text-decoration: none; color: #0055a5; font-weight: 700; }
+    main { max-width: 1000px; margin: 36px auto; padding: 0 20px; }
+    h1 { color: #0055a5; margin-bottom: 6px; }
+    .sub { color: #5b6770; margin-bottom: 26px; }
+    .stats { display: flex; gap: 14px; margin-bottom: 24px; flex-wrap: wrap; }
+    .stat { background: #fff; border-radius: 12px; padding: 16px 22px; box-shadow: 0 6px 18px rgba(0,85,165,.08); min-width: 150px; }
+    .stat strong { display: block; font-size: 24px; color: #0055a5; }
+    .stat span { font-size: 12px; color: #66727c; }
+    .panel { background: #fff; border-radius: 14px; padding: 24px; margin-bottom: 20px; box-shadow: 0 8px 24px rgba(0,85,165,.08); }
+    .panel h2 { color: #0055a5; font-size: 18px; margin-top: 0; }
+    .list { max-height: 420px; overflow-y: auto; border: 1px solid #e2e9f1; border-radius: 10px; }
+    .item { display: flex; align-items: center; gap: 14px; padding: 11px 14px; border-bottom: 1px solid #eef2f6; }
+    .item:last-child { border-bottom: 0; }
+    .item .name { flex: 1; font-size: 13px; }
+    .item .group { color: #7a8792; font-size: 12px; }
+    .item a { text-decoration: none; background: #0055a5; color: #fff; padding: 7px 12px; border-radius: 7px; font-size: 12px; font-weight: 600; }
+    .item a.summary { background: #00a651; }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="{{ url_for('static', filename='algerie_telecom.png') }}" alt="Algérie Télécom">
+    <a href="/">← Nouvelle génération</a>
+  </header>
+
+  <main>
+    <h1>Fiches générées avec succès</h1>
+    <div class="sub">Modèle Canevas 2 + logo Algérie Télécom appliqués automatiquement. Cliquez sur un fichier pour le télécharger.</div>
+
+    <div class="stats">
+      <div class="stat"><strong>{{ enterprise[0].count if enterprise else 0 }}</strong><span>Fiches entreprises</span></div>
+      <div class="stat"><strong>{{ clients|length }}</strong><span>Fiches clients</span></div>
+      <div class="stat"><strong>1</strong><span>Etat récapitulatif</span></div>
+    </div>
+
+    <div class="panel">
+      <h2>Etat récapitulatif global</h2>
+      {% if summary %}
+      <div class="list">
+        <div class="item">
+          <span class="name">{{ summary.name }}</span>
+          <a class="summary" href="{{ url_for('download', filename=summary.path) }}">Télécharger</a>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <h2>Factures entreprises — 1 classeur ({{ enterprise[0].count if enterprise else 0 }} fiches)</h2>
+      <div class="list">
+        {% for item in enterprise %}
+        <div class="item">
+          <span class="name">{{ item.name }}<br><small class="group">{{ item.group }}</small></span>
+          <a href="{{ url_for('download', filename=item.path) }}">Télécharger</a>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Factures clients ({{ clients|length }})</h2>
+      <div class="list">
+        {% for item in clients %}
+        <div class="item">
+          <span class="name">{{ item.name }}<br><small class="group">{{ item.group }}</small></span>
+          <a href="{{ url_for('download', filename=item.path) }}">Télécharger</a>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,481 @@
+{% extends "base.html" %}
+{% block title %}Analyse des entreprises — Algérie Télécom{% endblock %}
+{% block crumb %}Analyse des entreprises{% endblock %}
+
+{% block head %}
+<style>
+  .analysis-toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin:14px 0 18px; }
+  .analysis-toolbar label { display:flex; flex-direction:column; gap:5px; font-size:11px; font-weight:700; color:#37424d; }
+  .analysis-toolbar input, .analysis-toolbar select { min-width:180px; padding:9px 10px; border:1px solid #d5e4f4; border-radius:8px; font-size:12px; background:#fff; }
+  .analysis-toolbar .search-input { min-width:280px; }
+  .analysis-toolbar .toolbar-actions { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+  .etp-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(350px,1fr)); gap:16px; }
+  .etp-card { display:flex; flex-direction:column; background:#fff; border:1px solid #e2e8f0; border-top:2.5px solid #004b93; border-radius:14px; padding:18px; box-shadow:0 1px 3px rgba(15,23,42,.04), 0 8px 20px -10px rgba(15,23,42,.08); cursor:pointer; transition:all .16s ease; }
+  .etp-card:hover { border-color:#93c5fd; transform:translateY(-2px); box-shadow:0 12px 26px -12px rgba(0,75,147,.22); }
+  .etp-head { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; min-height:42px; }
+  .etp-name { font-size:15px; font-weight:800; color:#092246; text-decoration:none; letter-spacing:-.015em; }
+  .etp-name:hover { color:#004b93; text-decoration:underline; }
+  .etp-badge { border-radius:999px; padding:4px 10px; font-size:10.5px; font-weight:700; white-space:nowrap; }
+  .etp-badge.ok { background:#ecfdf5; border:1px solid #a7f3d0; color:#047857; }
+  .etp-badge.new { background:#fef2f2; border:1px solid #fecaca; color:#b91c1c; }
+  .etp-official { font-size:11.5px; color:var(--muted); margin-top:4px; }
+  .etp-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:14px 0 12px; }
+  .etp-stat { background:#f8fafc; border:1px solid #eef2f7; border-radius:10px; padding:9px 8px; text-align:center; }
+  .etp-stat strong { display:block; font-size:16px; font-weight:800; font-variant-numeric:tabular-nums; color:#092246; }
+  .etp-stat span { font-size:9.5px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .etp-lines { font-size:11px; color:#37424d; line-height:1.6; min-height:34px; }
+  .etp-chips { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+  .etp-chip { background:#eef5fc; border-radius:999px; padding:3px 8px; font-size:10px; color:#37424d; }
+  .etp-actions { display:flex; gap:7px; margin-top:auto; padding-top:14px; flex-wrap:wrap; }
+  .etp-actions .btn { padding:7px 11px; font-size:11.5px; }
+  .etp-modal { position:fixed; inset:0; z-index:1200; background:rgba(6,21,43,.62); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; padding:18px; }
+  .etp-modal[hidden] { display:none !important; }
+  .etp-modal-card { background:#fff; border:1px solid #e2e8f0; border-radius:16px; width:min(540px,96vw); box-shadow:0 24px 60px -12px rgba(6,21,43,.35); overflow:hidden; }
+  .etp-modal-head { padding:18px 22px; border-bottom:1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .etp-modal-head h2 { margin:0; font-size:17px; color:#092246; }
+  .etp-modal-body { padding:18px 22px; display:flex; flex-direction:column; gap:14px; }
+  .etp-modal-source { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:11px 13px; font-size:12.5px; color:#334155; }
+  .etp-modal-source strong { color:#092246; }
+  .etp-modal-field label { display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:6px; }
+  .etp-modal-field input { width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:9px; font-family:inherit; font-size:13px; }
+  .etp-modal-field input:focus { outline:none; border-color:#0284c7; box-shadow:0 0 0 3px rgba(2,132,199,.14); }
+  .etp-modal-hint { border-radius:9px; padding:10px 12px; font-size:12px; line-height:1.5; background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af; }
+  .etp-modal-hint.merge { background:#ecfdf5; border-color:#a7f3d0; color:#047857; }
+  .etp-modal-hint.error { background:#fef2f2; border-color:#fecaca; color:#b91c1c; }
+  .etp-suggest-wrap { display:flex; flex-wrap:wrap; gap:6px; }
+  .etp-suggest-btn { border:1px solid #cbd5e1; background:#f8fafc; color:#0f294d; border-radius:999px; padding:4px 10px; font-size:11px; font-weight:600; cursor:pointer; }
+  .etp-suggest-btn:hover { background:#eff6ff; border-color:#93c5fd; }
+  .etp-modal-foot { padding:14px 22px; border-top:1px solid #e2e8f0; display:flex; justify-content:flex-end; gap:9px; background:#f8fafc; }
+  .ref-status { font-size:12px; font-weight:700; color:var(--green); min-height:18px; margin:4px 0 10px; }
+  .ref-status.error { color:var(--danger); }
+  .ref-note { background:#eef5fc; border:1px solid #d5e4f4; border-radius:10px; padding:12px 14px; font-size:12px; color:#37424d; line-height:1.6; margin-top:18px; }
+  .analysis-empty { padding:30px; text-align:center; color:var(--muted); grid-column:1/-1; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>Analyse des entreprises / ETP</h1>
+<p class="sub">Analyse complète des ETP détectés : projets, sorties, outillage sortant, réintégrations, catégories et mois. Cliquez sur une carte pour ouvrir le détail de tous ses mouvements. La section interne n’apparaît pas ici.</p>
+
+{% if analysis_running %}<div class="ref-status error">Regroupement différé : une autre tâche est en cours.</div>{% endif %}
+{% if not analysis_ready %}
+<div class="ref-status" id="analysisStatus">{{ analysis_error or "Analyse des mouvements en cours… la page se actualisera automatiquement." }}</div>
+{% if not analysis_error %}
+<script>
+(function () {
+  var status = document.getElementById("analysisStatus");
+  var timer = window.setInterval(async function () {
+    try {
+      var response = await fetch("/api/analyse_entreprises", { cache: "no-store" });
+      var data = await response.json();
+      if (data.ready) { window.clearInterval(timer); window.location.reload(); }
+      else if (data.error) { window.clearInterval(timer); if (status) status.textContent = "Analyse indisponible : " + data.error; }
+    } catch (error) { /* keep waiting */ }
+  }, 1200);
+})();
+</script>
+{% endif %}
+{% endif %}
+<div class="ref-status" id="analysisActionStatus" aria-live="polite"></div>
+
+<div class="analysis-toolbar">
+  <label class="search-input">Rechercher un ETP
+    <input id="etpSearch" type="search" placeholder="Nom, projet, catégorie…" autocomplete="off">
+  </label>
+  <label>Statut
+    <select id="statusFilter"><option value="">Tous</option><option value="Référencé">Référencé</option><option value="Nouveau / à corriger">Nouveau / à corriger</option></select>
+  </label>
+  <label>Catégorie
+    <select id="categoryFilter"><option value="">Toutes</option></select>
+  </label>
+  <label>Mois
+    <select id="monthFilter"><option value="">Tous</option></select>
+  </label>
+  <label>Trier
+    <select id="sortFilter">
+      <option value="lines">Lignes décroissantes</option>
+      <option value="name">Nom A → Z</option>
+      <option value="sorties">Sorties décroissantes</option>
+      <option value="reintegrations">Réintégrations décroissantes</option>
+    </select>
+  </label>
+  <div class="toolbar-actions">
+    <button class="btn green" id="acceptAllEntities" type="button">Tout accepter</button>
+    <a class="btn blue" href="{{ url_for('analyse_entreprises_rapport') }}" target="_blank" rel="noopener">Rapport annuel (tous)</a>
+    <a class="btn light" href="{{ url_for('referentiel_export') }}">Exporter le CSV</a>
+    <form method="post" action="{{ url_for('referentiel_reset') }}" onsubmit="return confirm('Rétablir le référentiel depuis le modèle intégré ?');">
+      <button class="btn red" type="submit">Rétablir le modèle</button>
+    </form>
+  </div>
+</div>
+
+<div class="etp-grid" id="etpGrid">
+  {% for item in analysis if not item.internal %}
+  {% set detail_url = url_for('analyse_entreprise_detail', entity_name=item.entity) %}
+  <div class="etp-card"
+       data-search="{{ (item.entity ~ ' ' ~ item.official_name ~ ' ' ~ item.project_labels ~ ' ' ~ item.categories ~ ' ' ~ item.month_labels)|lower }}"
+       data-status="{{ item.status }}"
+       data-categories="{{ item.categories }}"
+       data-months="{{ item.month_labels }}"
+       data-lines="{{ item.lines }}"
+       data-sorties="{{ item.sorties }}"
+       data-reintegrations="{{ item.reintegrations }}"
+       data-name="{{ item.entity|lower }}"
+       data-url="{{ detail_url }}">
+    <div class="etp-head">
+      <a class="etp-name" href="{{ detail_url }}">{{ item.entity }}</a>
+      <span class="etp-badge {{ 'ok' if item.official_name else 'new' }}">{{ item.status }}</span>
+    </div>
+    {% if item.official_name and item.official_name != item.entity %}<div class="etp-official">Référentiel : {{ item.official_name }}</div>{% endif %}
+    <div class="etp-stats">
+      <div class="etp-stat"><strong>{{ item.lines }}</strong><span>Lignes</span></div>
+      <div class="etp-stat"><strong>{{ item.projects }}</strong><span>Projets</span></div>
+      <div class="etp-stat"><strong>{{ item.months }}</strong><span>Mois</span></div>
+      <div class="etp-stat"><strong>{{ item.sorties }}</strong><span>Sorties</span></div>
+      <div class="etp-stat"><strong>{{ item.sortie_articles }}</strong><span>Articles</span></div>
+      <div class="etp-stat"><strong>{{ item.reintegrations }}</strong><span>Réintégrations</span></div>
+    </div>
+    <div class="etp-lines">Projets : {{ item.project_labels or '—' }}</div>
+    <div class="etp-chips">{% for chip in item.categories.split(', ') %}<span class="etp-chip">{{ chip }}</span>{% endfor %}</div>
+    <div class="etp-chips">{% for chip in item.month_labels.split(', ') if chip %}<span class="etp-chip">{{ chip }}</span>{% endfor %}</div>
+    <div class="etp-actions">
+      <a class="btn blue" href="{{ detail_url }}">Voir le détail</a>
+      <button class="btn light" type="button"
+              data-rename-entity="{{ item.entity }}"
+              data-rename-official="{{ item.official_name }}"
+              data-rename-lines="{{ item.lines }}">Renommer / Fusionner</button>
+      {% if not item.official_name %}
+      <button class="btn green" type="button" data-accept-entity="{{ item.entity }}" data-accept-project="{{ item.project_labels }}">Accepter comme ETP</button>
+      {% endif %}
+    </div>
+  </div>
+  {% else %}
+  <div class="analysis-empty">Aucun ETP détecté pour le moment.</div>
+  {% endfor %}
+</div>
+
+<div class="ref-note">
+  Toutes les entreprises détectées sont acceptées automatiquement dans le référentiel local : aucune alerte « nouvel ETP » et aucune suggestion de similarité n’apparaît dans le contrôle. Cliquez sur <strong>Renommer / Fusionner</strong> sur une carte pour corriger une faute de frappe ou fusionner un ETP vers un ETP existant : toutes ses lignes de mouvement sont transférées vers l’ETP retenu et les fiches sont regroupées automatiquement sans perte de ligne.
+</div>
+
+<script id="refRowsData" type="application/json">{{ rows|tojson }}</script>
+<script id="refFieldsData" type="application/json">{{ fields|tojson }}</script>
+
+<div id="etpRenameModal" class="etp-modal" hidden>
+  <div class="etp-modal-card" role="dialog" aria-modal="true" aria-labelledby="etpRenameTitle">
+    <div class="etp-modal-head">
+      <h2 id="etpRenameTitle">Renommer ou fusionner un ETP</h2>
+      <button class="btn light" id="etpRenameClose" type="button" style="padding:5px 10px;">✕</button>
+    </div>
+    <form id="etpRenameForm">
+      <div class="etp-modal-body">
+        <div class="etp-modal-source">
+          Source à corriger : <strong id="etpRenameSourceName"></strong>
+          <span id="etpRenameSourceMeta" style="color:var(--muted);"></span>
+        </div>
+        <div class="etp-modal-field">
+          <label for="etpRenameTarget">Nom officiel cible (choisissez un ETP existant pour fusionner, ou corrigez le nom)</label>
+          <input id="etpRenameTarget" type="text" list="etpRenameList" placeholder="Ex. SOCIETE EXEMPLE ALPHA" autocomplete="off" required>
+          <datalist id="etpRenameList"></datalist>
+        </div>
+        <div id="etpSuggestWrap" class="etp-suggest-wrap"></div>
+        <div id="etpRenameHint" class="etp-modal-hint">Saisissez ou sélectionnez le nom cible.</div>
+      </div>
+      <div class="etp-modal-foot">
+        <button class="btn light" id="etpRenameCancel" type="button">Annuler</button>
+        <button class="btn blue" id="etpRenameSubmit" type="submit">Enregistrer et fusionner</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function () {
+  const grid = document.getElementById("etpGrid");
+  const cards = Array.from(grid.querySelectorAll(".etp-card"));
+  const search = document.getElementById("etpSearch");
+  const statusFilter = document.getElementById("statusFilter");
+  const categoryFilter = document.getElementById("categoryFilter");
+  const monthFilter = document.getElementById("monthFilter");
+  const sortFilter = document.getElementById("sortFilter");
+  const actionStatus = document.getElementById("analysisActionStatus");
+  const acceptAll = document.getElementById("acceptAllEntities");
+
+  function optionsFrom(attribute) {
+    const values = new Set();
+    cards.forEach(function (card) {
+      String(card.dataset[attribute] || "").split(", ").forEach(function (value) {
+        const clean = value.replace(/\s*\(\d+\)$/, "").trim();
+        if (clean) values.add(clean);
+      });
+    });
+    return Array.from(values).sort();
+  }
+  [["categories", categoryFilter], ["months", monthFilter]].forEach(function (pair) {
+    optionsFrom(pair[0]).forEach(function (value) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      pair[1].appendChild(option);
+    });
+  });
+
+  function apply() {
+    const term = (search.value || "").trim().toLowerCase();
+    const status = statusFilter.value.trim();
+    const category = categoryFilter.value;
+    const month = monthFilter.value;
+    cards.forEach(function (card) {
+      const categories = card.dataset.categories || "";
+      const months = card.dataset.months || "";
+      const visible = (!term || card.dataset.search.includes(term))
+        && (!status || card.dataset.status.trim() === status)
+        && (!category || categories.includes(category))
+        && (!month || months.includes(month));
+      card.hidden = !visible;
+    });
+    const mode = sortFilter.value;
+    cards.sort(function (a, b) {
+      if (mode === "name") return (a.dataset.name || "").localeCompare(b.dataset.name || "");
+      return (Number(b.dataset[mode] || 0) - Number(a.dataset[mode] || 0));
+    });
+    cards.forEach(function (card) { grid.appendChild(card); });
+  }
+  [search, statusFilter, categoryFilter, monthFilter, sortFilter].forEach(function (element) {
+    element.addEventListener("input", apply);
+    element.addEventListener("change", apply);
+  });
+  grid.addEventListener("click", function (event) {
+    if (event.target.closest("button") || event.target.closest("a")) return;
+    const card = event.target.closest(".etp-card");
+    if (card && card.dataset.url) window.location.assign(card.dataset.url);
+  });
+  apply();
+
+  if (acceptAll) {
+    acceptAll.addEventListener("click", async function () {
+      acceptAll.disabled = true;
+      actionStatus.textContent = "Acceptation de toutes les entreprises…";
+      try {
+        const response = await fetch("/referentiel/accepter-tout", { method: "POST" });
+        const data = await response.json().catch(function () { return {}; });
+        if (!response.ok || data.status !== "ok") throw new Error(data.error || "Acceptation impossible.");
+        actionStatus.textContent = data.message || "Entreprises acceptées.";
+        setTimeout(function () { window.location.reload(); }, 900);
+      } catch (error) {
+        actionStatus.textContent = error.message || "Acceptation impossible.";
+        actionStatus.className = "ref-status error";
+        acceptAll.disabled = false;
+      }
+    });
+  }
+
+  document.querySelectorAll("[data-accept-entity]").forEach(function (button) {
+    button.addEventListener("click", async function () {
+      button.disabled = true;
+      actionStatus.textContent = "Ajout de l’ETP au référentiel…";
+      try {
+        const response = await fetch("/referentiel/accepter", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ entity: button.dataset.acceptEntity, project: button.dataset.acceptProject })
+        });
+        const data = await response.json().catch(function () { return {}; });
+        if (!response.ok || data.status !== "ok") throw new Error(data.error || "Ajout impossible.");
+        actionStatus.textContent = data.message || "ETP ajouté.";
+        setTimeout(function () { window.location.reload(); }, 900);
+      } catch (error) {
+        actionStatus.textContent = error.message || "Ajout impossible.";
+        actionStatus.className = "ref-status error";
+        button.disabled = false;
+      }
+    });
+  });
+
+  const refRowsEl = document.getElementById("refRowsData");
+  const refFieldsEl = document.getElementById("refFieldsData");
+  const refRows = refRowsEl ? JSON.parse(refRowsEl.textContent || "[]") : [];
+  const refFields = refFieldsEl ? JSON.parse(refFieldsEl.textContent || "[]") : ["Nom ETP", "N° Contrat", "N° BC", "N° ODS", "Annexe", "Intitulé Projet"];
+  const modal = document.getElementById("etpRenameModal");
+  const renameForm = document.getElementById("etpRenameForm");
+  const sourceLabel = document.getElementById("etpRenameSourceName");
+  const sourceMeta = document.getElementById("etpRenameSourceMeta");
+  const targetInput = document.getElementById("etpRenameTarget");
+  const targetList = document.getElementById("etpRenameList");
+  const suggestWrap = document.getElementById("etpSuggestWrap");
+  const renameHint = document.getElementById("etpRenameHint");
+  const renameSubmit = document.getElementById("etpRenameSubmit");
+  let activeSource = { entity: "", official: "" };
+
+  function normName(value) {
+    return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+  }
+
+  function allKnownTargets() {
+    const byKey = new Map();
+    refRows.forEach(function (row) {
+      const name = String((row && row["Nom ETP"]) || "").trim();
+      const key = normName(name);
+      if (key && !byKey.has(key)) byKey.set(key, name);
+    });
+    cards.forEach(function (card) {
+      const btn = card.querySelector("[data-rename-entity]");
+      const name = btn ? String(btn.dataset.renameEntity || "").trim() : "";
+      const key = normName(name);
+      if (key && !byKey.has(key)) byKey.set(key, name);
+    });
+    return byKey;
+  }
+
+  function refreshHint() {
+    const known = allKnownTargets();
+    const rawTarget = (targetInput.value || "").trim();
+    const targetKey = normName(rawTarget);
+    const sourceKey = normName(activeSource.entity);
+    if (!rawTarget) {
+      renameHint.className = "etp-modal-hint";
+      renameHint.textContent = "Saisissez ou sélectionnez le nom cible.";
+      return;
+    }
+    if (targetKey === sourceKey) {
+      renameHint.className = "etp-modal-hint error";
+      renameHint.textContent = "Le nom cible doit être différent de l’ETP source.";
+      return;
+    }
+    if (known.has(targetKey)) {
+      const canonical = known.get(targetKey);
+      renameHint.className = "etp-modal-hint merge";
+      renameHint.innerHTML = "<strong>Fusion automatique :</strong> les lignes de « " + activeSource.entity + " » seront transférées vers « " + canonical + " » sans perte.";
+      renameSubmit.textContent = "Fusionner vers cet ETP";
+    } else {
+      renameHint.className = "etp-modal-hint";
+      renameHint.innerHTML = "<strong>Renommage officiel :</strong> « " + activeSource.entity + " » sera renommé en « " + rawTarget + " » et regroupé.";
+      renameSubmit.textContent = "Renommer et regrouper";
+    }
+  }
+
+  function openRenameModal(entity, official, lines) {
+    activeSource = { entity: entity || "", official: official || "" };
+    sourceLabel.textContent = activeSource.entity;
+    sourceMeta.textContent = lines ? " (" + lines + " ligne(s))" : "";
+    const known = allKnownTargets();
+    const sourceKey = normName(activeSource.entity);
+    const officialKey = normName(activeSource.official);
+    targetList.innerHTML = "";
+    suggestWrap.innerHTML = "";
+    const candidates = [];
+    known.forEach(function (name, key) {
+      if (key === sourceKey) return;
+      const option = document.createElement("option");
+      option.value = name;
+      targetList.appendChild(option);
+      candidates.push(name);
+    });
+    const sourceTokens = new Set(sourceKey.split(" ").filter(function (t) { return t.length >= 2; }));
+    candidates.sort(function (a, b) {
+      const score = function (name) {
+        return normName(name).split(" ").filter(function (t) { return sourceTokens.has(t); }).length;
+      };
+      return score(b) - score(a) || a.localeCompare(b);
+    }).slice(0, 6).forEach(function (name) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "etp-suggest-btn";
+      chip.textContent = "→ " + name;
+      chip.addEventListener("click", function () {
+        targetInput.value = name;
+        refreshHint();
+      });
+      suggestWrap.appendChild(chip);
+    });
+    targetInput.value = (officialKey && officialKey !== sourceKey) ? activeSource.official : "";
+    refreshHint();
+    modal.hidden = false;
+    targetInput.focus();
+  }
+
+  document.querySelectorAll("[data-rename-entity]").forEach(function (button) {
+    button.addEventListener("click", function (event) {
+      event.stopPropagation();
+      openRenameModal(button.dataset.renameEntity, button.dataset.renameOfficial, button.dataset.renameLines);
+    });
+  });
+
+  function closeRenameModal() { modal.hidden = true; }
+  document.getElementById("etpRenameClose").addEventListener("click", closeRenameModal);
+  document.getElementById("etpRenameCancel").addEventListener("click", closeRenameModal);
+  modal.addEventListener("click", function (e) { if (e.target === modal) closeRenameModal(); });
+  targetInput.addEventListener("input", refreshHint);
+
+  renameForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const known = allKnownTargets();
+    const rawTarget = (targetInput.value || "").trim();
+    const targetKey = normName(rawTarget);
+    const sourceKey = normName(activeSource.entity);
+    if (!targetKey || targetKey === sourceKey) {
+      refreshHint();
+      return;
+    }
+    const targetName = known.get(targetKey) || rawTarget;
+    renameSubmit.disabled = true;
+    actionStatus.className = "ref-status";
+    actionStatus.textContent = "Enregistrement et fusion vers « " + targetName + " »…";
+    try {
+      const blankRow = function () {
+        const obj = {};
+        refFields.forEach(function (f) { obj[f] = ""; });
+        return obj;
+      };
+      const submitted = [];
+      let matchedSourceRow = null;
+      const officialKey = normName(activeSource.official);
+      refRows.forEach(function (row) {
+        const clone = blankRow();
+        refFields.forEach(function (f) { clone[f] = String((row && row[f]) || "").trim(); });
+        const rowKey = normName(clone["Nom ETP"]);
+        if (!matchedSourceRow && (rowKey === sourceKey || (officialKey && rowKey === officialKey && rowKey !== targetKey))) {
+          matchedSourceRow = clone;
+        } else {
+          submitted.push(clone);
+        }
+      });
+      if (matchedSourceRow) {
+        const oldRowName = matchedSourceRow["Nom ETP"];
+        matchedSourceRow["_original"] = oldRowName;
+        matchedSourceRow["Nom ETP"] = targetName;
+        submitted.push(matchedSourceRow);
+        if (normName(oldRowName) !== sourceKey) {
+          const extraAlias = blankRow();
+          extraAlias["_original"] = activeSource.entity;
+          extraAlias["Nom ETP"] = targetName;
+          submitted.push(extraAlias);
+        }
+      } else {
+        const aliasRow = blankRow();
+        aliasRow["_original"] = activeSource.entity;
+        aliasRow["Nom ETP"] = targetName;
+        submitted.push(aliasRow);
+      }
+      const response = await fetch("/referentiel/enregistrer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rows: submitted })
+      });
+      const data = await response.json().catch(function () { return {}; });
+      if (!response.ok || data.status !== "ok") throw new Error(data.error || "Fusion impossible.");
+      closeRenameModal();
+      actionStatus.textContent = data.message || "Fusion enregistrée.";
+      setTimeout(function () { window.location.reload(); }, 1000);
+    } catch (error) {
+      renameHint.className = "etp-modal-hint error";
+      renameHint.textContent = error.message || "Erreur lors du renommage.";
+      actionStatus.className = "ref-status error";
+      actionStatus.textContent = error.message || "Fusion impossible.";
+    } finally {
+      renameSubmit.disabled = false;
+    }
+  });
+})();
+</script>
+{% endblock %}

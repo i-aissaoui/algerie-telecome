@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Générateur de fiches — Algérie Télécom{% endblock %}
+{% block crumb %}Nouvelle génération{% endblock %}
+
+{% block content %}
+<h1>Générateur de fiches</h1>
+<div class="sub">Un seul fichier Excel. Aucun réglage obligatoire. Les PDF sont générés automatiquement ; les fichiers Excel sont facultatifs.</div>
+
+<div class="card">
+  <div class="step" style="display:flex;align-items:center;gap:12px;margin-bottom:18px;">
+    <span class="badge" style="width:34px;height:34px;border-radius:50%;background:#0055a5;color:#fff;display:grid;place-items:center;font-weight:700;">1</span>
+    <strong>Déposez votre fichier de mouvements</strong>
+  </div>
+  <form id="generationForm" action="/generer" method="post" enctype="multipart/form-data">
+    <label for="source_file" style="display:block;font-weight:600;margin-bottom:10px;color:#37424d;">Fichier Excel (12 colonnes)</label>
+    <input id="source_file" type="file" name="source_file" accept=".xlsx,.xlsm" style="width:100%;padding:14px;border:2px dashed #9bb7d8;border-radius:10px;background:#f8fbff;font-size:14px;">
+    <input type="hidden" name="incremental_form" value="1">
+    <input type="hidden" name="excel_form" value="1">
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:12px;cursor:pointer;"><input type="checkbox" name="generate_excel" value="1" style="width:auto;"> Générer aussi les fichiers Excel (optionnel)</label>
+    <button type="submit" style="margin-top:22px;width:100%;padding:15px;border:0;border-radius:10px;background:linear-gradient(90deg,#0055a5,#0072c6);color:#fff;font-size:16px;font-weight:700;cursor:pointer;">Générer les PDF</button>
+  </form>
+  <div class="hint" style="margin-top:18px;color:#64717c;font-size:13px;line-height:1.7;">
+    <span class="pill">Canevas 2 intégré</span>
+    <span class="pill">Logo Algérie Télécom</span>
+    <span class="pill">Progression en direct</span><br>
+    Les fichiers sont créés dans <code>facture_app/generated/</code> et affichés juste après.<br>
+    Si aucun fichier n’est choisi, <strong>{{ source_name }}</strong> est utilisé.<br>
+    Vous pouvez ensuite les consulter, les modifier et les imprimer depuis la <a href="{{ url_for('library') }}">bibliothèque</a>.
+  </div>
+</div>
+
+<div id="loader" class="loader" hidden style="position:fixed;inset:0;background:rgba(15,32,50,.72);z-index:99;">
+  <div class="loader-card" style="background:#fff;border-radius:16px;padding:30px 34px;width:min(540px,90vw);box-shadow:0 24px 60px rgba(0,0,0,.28);text-align:center;">
+    <div class="spinner" style="width:46px;height:46px;border-radius:50%;border:5px solid #e5edf5;border-top-color:#0055a5;border-right-color:#00a651;animation:spin .9s linear infinite;margin:0 auto 18px;"></div>
+    <h2 style="margin:0 0 6px;color:#0055a5;font-size:21px;">Génération en cours</h2>
+    <div id="progressPhase" class="phase" style="color:#5b6770;font-size:14px;min-height:20px;">Préparation…</div>
+    <div class="bar" style="height:14px;background:#e5edf5;border-radius:99px;overflow:hidden;margin:18px 0 10px;"><div id="progressBar" style="height:100%;width:0;background:linear-gradient(90deg,#0055a5,#00a651);transition:width .3s ease;"></div></div>
+    <div class="detail" style="color:#37424d;font-size:13px;min-height:36px;word-break:break-word;"><span id="progressDetail">Lecture du fichier…</span> <span id="progressPercent" style="color:#0055a5;font-weight:700;">0%</span></div>
+    <button id="cancelLoader" class="btn light" type="button" style="margin-top:14px;">Fermer et réessayer</button>
+  </div>
+</div>
+<style>
+  .loader:not([hidden]) { display: grid; place-items: center; }
+  .loader[hidden] { display: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const generationForm = document.getElementById("generationForm");
+  const loader = document.getElementById("loader");
+  const phaseNode = document.getElementById("progressPhase");
+  const detailNode = document.getElementById("progressDetail");
+  const percentNode = document.getElementById("progressPercent");
+  const barNode = document.getElementById("progressBar");
+
+  const phaseLabels = {
+    queued: "Mise en file d’attente…",
+    loading: "Lecture du fichier de mouvements…",
+    ready: "Préparation des fiches…",
+    prepare: "Préparation des fiches…",
+    excel: "Création du classeur Excel…",
+    pdf: "Génération du PDF Canevas 2…",
+    done_fiche: "Fiche terminée…",
+    complete: "Finalisation…"
+  };
+
+  function setProgress(percent, detail) {
+    const value = Math.max(0, Math.min(100, Number(percent) || 0));
+    barNode.style.width = value + "%";
+    percentNode.textContent = value.toFixed(1).replace(".", ",") + " %";
+    if (detail) detailNode.textContent = detail;
+  }
+
+  function showError(message) {
+    phaseNode.textContent = "Erreur";
+    detailNode.textContent = message;
+    setProgress(100, message);
+    setTimeout(() => { loader.hidden = true; }, 6000);
+  }
+
+  async function pollJob(jobId) {
+    try {
+      const response = await fetch("/progress/" + encodeURIComponent(jobId), { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) {
+        showError(data.error || "Tâche perdue. Rechargez la page puis relancez la génération.");
+        return;
+      }
+      if (data.status === "error") {
+        showError(data.error || "Erreur inconnue");
+        return;
+      }
+      phaseNode.textContent = phaseLabels[data.phase] || "Génération…";
+      const current = Number(data.current) || 0;
+      const total = Number(data.total) || 0;
+      const detail = total
+        ? "Fiche " + current + " / " + total + (data.entity ? " · " + data.entity : "")
+        : "Analyse des mouvements…";
+      setProgress(data.percent, detail);
+      if (data.status === "done") {
+        window.location.href = "/resultats/" + encodeURIComponent(jobId);
+        return;
+      }
+      setTimeout(() => pollJob(jobId), 400);
+    } catch (error) {
+      showError("Perte de connexion avec le serveur");
+    }
+  }
+
+  document.getElementById("cancelLoader").addEventListener("click", () => {
+    loader.hidden = true;
+  });
+
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) loader.hidden = true;
+  });
+
+  generationForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    loader.hidden = false;
+    phaseNode.textContent = "Envoi du fichier…";
+    setProgress(0, "Connexion au serveur…");
+    try {
+      const response = await fetch("/generate_partb", { method: "POST", body: new FormData(generationForm) });
+      const data = await response.json();
+      if (!response.ok) {
+        showError(data.error || "Erreur lors du lancement");
+        return;
+      }
+      pollJob(data.job_id);
+    } catch (error) {
+      showError("Impossible de lancer la génération");
+    }
+  });
+</script>
+{% endblock %}

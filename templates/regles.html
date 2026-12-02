@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}Règles & fonctionnement — Algérie Télécom{% endblock %}
+{% block crumb %}Règles & détails{% endblock %}
+{% block head %}
+<style>
+  .doc-toc { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 18px; }
+  .doc-toc a { background:#eef5fc; border:1px solid #d5e4f4; color:var(--blue); border-radius:999px; padding:7px 12px; font-size:12px; font-weight:700; text-decoration:none; }
+  .doc-toc a:hover { background:#dfeefe; }
+  .doc-card { scroll-margin-top:18px; }
+  .doc-card h2 { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+  .doc-num { display:inline-grid; place-items:center; width:27px; height:27px; border-radius:8px; background:var(--blue); color:#fff; font-size:12px; }
+  .doc-card p, .doc-card li { font-size:13px; line-height:1.75; color:#37424d; }
+  .doc-card ul, .doc-card ol { padding-left:22px; }
+  .doc-card li { margin-bottom:6px; }
+  .doc-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; }
+  .doc-mini { border:1px solid var(--line); border-radius:10px; background:var(--soft); padding:14px 16px; }
+  .doc-mini strong { display:block; color:var(--blue); font-size:13px; margin-bottom:6px; }
+  .doc-mini span { font-size:12px; color:#52606d; line-height:1.6; }
+  .doc-table { width:100%; border-collapse:collapse; font-size:12px; }
+  .doc-table th { background:#eef5fc; color:var(--blue); text-align:left; }
+  .doc-table td, .doc-table th { padding:9px 11px; border-bottom:1px solid #e6edf5; vertical-align:top; }
+  .doc-table tr:last-child td { border-bottom:0; }
+  .doc-code { font-family:Consolas,"Courier New",monospace; background:#f2f6fb; border:1px solid #dfe8f2; border-radius:5px; padding:1px 5px; font-size:11px; color:#24425f; white-space:nowrap; }
+  .doc-callout { border-left:4px solid var(--blue); background:#f1f7fe; border-radius:8px; padding:12px 14px; margin:14px 0; font-size:13px; line-height:1.7; }
+  .doc-callout.green { border-left-color:var(--green); background:#eef9f3; }
+  .doc-callout.warn { border-left-color:#e0a800; background:#fff9e8; }
+  .doc-flow { counter-reset:docstep; display:grid; gap:9px; }
+  .doc-step { position:relative; padding:10px 12px 10px 48px; border:1px solid var(--line); border-radius:9px; font-size:13px; line-height:1.6; }
+  .doc-step::before { counter-increment:docstep; content:counter(docstep); position:absolute; left:11px; top:10px; width:25px; height:25px; border-radius:50%; background:var(--blue2); color:#fff; display:grid; place-items:center; font-size:11px; font-weight:800; }
+  .doc-final { background:linear-gradient(120deg,#0055a5,#0077c8 70%,#00a651); color:#fff; border:0; }
+  .doc-final h2, .doc-final p, .doc-final li { color:#fff; }
+  .doc-final .doc-num { background:#fff; color:var(--blue); }
+  @media (max-width:820px) { .doc-grid { grid-template-columns:1fr; } }
+</style>
+{% endblock %}
+{% block content %}
+<h1>Règles & fonctionnement détaillé</h1>
+<p class="sub">Toutes les conditions appliquées à votre classeur, tous les cas traités et toutes les opérations effectuées par l’application, sans internet et sans modifier le fichier source.</p>
+
+<div class="doc-toc">
+  <a href="#principe">Principe général</a>
+  <a href="#lecture">Lecture du classeur</a>
+  <a href="#etp">ETP et référentiel</a>
+  <a href="#categories">Catégories</a>
+  <a href="#projet">Projet et regroupement</a>
+  <a href="#interne">Section interne par mois</a>
+  <a href="#generation">Génération des fichiers</a>
+  <a href="#controle">Contrôle et anomalies</a>
+  <a href="#interface">Opérations de l’interface</a>
+  <a href="#cas">Cas limites</a>
+</div>
+
+<section class="card doc-card" id="principe">
+  <h2><span class="doc-num">1</span> Principe général</h2>
+  <p>L’application fonctionne entièrement en local. Elle lit une copie du classeur envoyé depuis la page d’accueil, puis construit un index de fiches, des classeurs Excel et des PDF dans l’espace de travail <span class="doc-code">Bureau\Fiches Alg Telecom\</span>.</p>
+  <div class="doc-grid">
+    <div class="doc-mini"><strong>Source jamais modifiée</strong><span>Le classeur d’origine reste intact. Seules des copies de travail sont utilisées pour la génération et l’aperçu.</span></div>
+    <div class="doc-mini"><strong>Aucun téléchargement</strong><span>Aucun paquet, modèle ou police n’est téléchargé pendant l’utilisation. Les outils nécessaires sont intégrés à l’installation.</span></div>
+    <div class="doc-mini"><strong>Progression réelle</strong><span>La barre d’avancement suit le nombre exact de fiches traitées. Aucune attente fixe ni progression simulée n’est affichée.</span></div>
+    <div class="doc-mini"><strong>Logo conservé</strong><span>Le logo Algérie Télécom est placé dans l’application, dans les classeurs générés et dans les PDF.</span></div>
+  </div>
+</section>
+
+<section class="card doc-card" id="lecture">
+  <h2><span class="doc-num">2</span> Lecture du classeur source</h2>
+  <ol>
+    <li>L’application cherche la feuille qui contient au moins six en-têtes reconnus : <span class="doc-code">N° Bon de Sortie</span>, <span class="doc-code">Référence Bs</span>, <span class="doc-code">Description Bs</span>, <span class="doc-code">N° Mvnt</span>, <span class="doc-code">Type Mouvement</span>, <span class="doc-code">Date</span>, <span class="doc-code">Article</span>, <span class="doc-code">Désignation</span>, <span class="doc-code">Unité</span>, <span class="doc-code">Quantité</span>, <span class="doc-code">Valeur</span> et <span class="doc-code">Date de Création</span>.</li>
+    <li>Les lignes entièrement vides sont ignorées. Les espaces insécables, les accents et les variations de casse sont normalisés pour la lecture, mais le texte affiché garde sa forme d’origine.</li>
+    <li>La colonne B <span class="doc-code">Référence Bs</span> et la colonne C <span class="doc-code">Description Bs</span> sont les deux sources utilisées pour détecter l’ETP, le projet, l’ODN et la catégorie.</li>
+    <li>Le mois est déduit de la date, de la date de création, de la référence ou de la description, dans cet ordre. Les formats <span class="doc-code">AAAA-MM</span> et <span class="doc-code">JJ/MM/AAAA</span> sont reconnus.</li>
+  </ol>
+  <div class="doc-callout">Le <span class="doc-code">N° Bon de Sortie</span> est lu et conservé comme numéro de document. Il n’est jamais utilisé comme identité de projet : un même bon peut donc produire plusieurs fiches si plusieurs projets distincts y figurent.</div>
+</section>
+
+<section class="card doc-card" id="etp">
+  <h2><span class="doc-num">3</span> Détection de l’ETP et référentiel</h2>
+  <ol>
+    <li>L’application cherche dans la colonne B puis dans la colonne C un nom précédé de <span class="doc-code">ETP</span>, <span class="doc-code">SARL</span>, <span class="doc-code">EURL</span> ou <span class="doc-code">STE</span>.</li>
+    <li>Le nom est normalisé : majuscules, suppression des accents et des mots purement techniques, espaces simplifiés.</li>
+    <li>Le référentiel local sert à retrouver le nom officiel et l’<span class="doc-code">Intitulé Projet</span> associé.</li>
+    <li>Si aucun nom d’ETP n’est détecté, la ligne est classée dans {{ section_display }}.</li>
+    <li>Toute entreprise détectée et absente du référentiel est ajoutée automatiquement. Aucune alerte « nouvel ETP » et aucune suggestion de nom proche n’est affichée.</li>
+    <li>Le bouton <strong>Forget</strong> mémorise une alerte pour qu’elle ne réapparaisse plus. Le classeur source n’est jamais réécrit.</li>
+  </ol>
+  <div class="doc-callout green">Les ETP inconnus sont acceptés automatiquement. Aucun remplacement de nom n’est appliqué par similarité. Le contrôle ne montre que l’alerte montant.</div>
+</section>
+
+<section class="card doc-card" id="categories">
+  <h2><span class="doc-num">4</span> Décision de catégorie</h2>
+  <p>La catégorie est choisie par un ordre de priorité déterministe. Le texte de la colonne C est examiné en premier, puis celui de la colonne B.</p>
+  <div class="table-wrap">
+    <table class="doc-table">
+      <thead><tr><th>Ordre</th><th>Condition</th><th>Catégorie retenue</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Le texte contient <span class="doc-code">RACCORDEMENT</span>, <span class="doc-code">RACCORDE</span>, <span class="doc-code">RACORDE</span> ou <span class="doc-code">ABONNE</span></td><td><span class="doc-code">RACCORDEMENT_ABONNE</span></td></tr>
+        <tr><td>2</td><td>Le texte contient <span class="doc-code">ODN</span></td><td><span class="doc-code">ODN</span></td></tr>
+        <tr><td>3</td><td>La colonne C commence par <span class="doc-code">CMP</span></td><td><span class="doc-code">CMP</span></td></tr>
+        <tr><td>4</td><td>Aucune des conditions précédentes</td><td><span class="doc-code">{{ section_display }}</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="doc-callout green"><strong>Cas CMP + raccordement :</strong> une ligne telle que <span class="doc-code">2500749 CMP WILAYA RACCORDEMENT ABONNE ETP ...</span> est classée <span class="doc-code">RACCORDEMENT_ABONNE</span>, car le travail réel est un raccordement d’abonné. Le site CMP reste dans le titre et dans la clé ODN. Inverser cette priorité ferait disparaître la majorité des raccordements de leur catégorie.</div>
+</section>
+
+<section class="card doc-card" id="projet">
+  <h2><span class="doc-num">5</span> Identité projet et regroupement normal</h2>
+  <p>Pour les catégories <span class="doc-code">ODN</span>, <span class="doc-code">RACCORDEMENT_ABONNE</span> et <span class="doc-code">CMP</span>, une fiche correspond exactement à :</p>
+  <div class="doc-flow">
+    <div class="doc-step"><strong>ETP détecté</strong> — l’ETP corrigé s’il y a eu un Fast Fix, sinon le nom trouvé dans la source.</div>
+    <div class="doc-step"><strong>Clé projet stable</strong> — ODN à 7 chiffres de la colonne C, puis colonne C normalisée, puis colonne B normalisée, puis type de mouvement.</div>
+    <div class="doc-step"><strong>Mois</strong> — mois calculé à partir des dates ou du texte de la ligne.</div>
+    <div class="doc-step"><strong>Catégorie</strong> — résultat de la priorité expliquée ci-dessus.</div>
+  </div>
+  <p>Le titre affiché suit cet ordre : <span class="doc-code">Intitulé Projet</span> du référentiel, puis colonne C nettoyée, puis colonne B nettoyée, puis intitulé {{ section_display }} avec le type de mouvement. Aucun titre vide ni générique n’est produit.</p>
+  <div class="doc-callout">Deux lignes avec le même bon de sortie mais deux ODN différents donnent deux fiches distinctes. Le bon de sortie n’est qu’un numéro de document.</div>
+</section>
+
+<section class="card doc-card" id="interne">
+  <h2><span class="doc-num">6</span> {{ section_display }} : une seule fiche par mois</h2>
+  <p>C’est l’exception volontaire à la règle « un projet par fiche ». Toutes les lignes classées {{ section_display }} sont fusionnées dans une seule fiche par mois, quel que soit leur ETP, leur projet d’origine ou leur type de mouvement.</p>
+  <div class="doc-grid">
+    <div class="doc-mini"><strong>Janvier</strong><span>Une fiche <span class="doc-code">SECTION_INTERNE/JANVIER_2026</span> contenant toutes les lignes internes de janvier.</span></div>
+    <div class="doc-mini"><strong>Février</strong><span>Une fiche <span class="doc-code">SECTION_INTERNE/FEVRIER_2026</span>, sans séparation par ETP ni par service.</span></div>
+    <div class="doc-mini"><strong>Titre de la fiche</strong><span><span class="doc-code">{{ section_display }} - JANVIER 2026</span>, avec le même principe pour les mois suivants.</span></div>
+    <div class="doc-mini"><strong>Code action</strong><span>Le libellé du mois, par exemple <span class="doc-code">JANVIER 2026</span>, est affiché comme code de l’action.</span></div>
+  </div>
+  <div class="doc-callout green"><strong>Réintégrations :</strong> celles qui ont une catégorie métier (<span class="doc-code">ODN</span>, <span class="doc-code">RACCORDEMENT_ABONNE</span>, <span class="doc-code">CMP</span>) restent rattachées à l’ETP détecté. Celles qui tombent dans {{ section_display }} rejoignent la fiche mensuelle commune.</div>
+  <p>Dans le classeur et le PDF, une note précise le nombre de lignes regroupées et le mois concerné. Le nom de fichier est <span class="doc-code">SECTION_INTERNE__<AAAA_MM>.xlsx/pdf</span>.</p>
+</section>
+
+<section class="card doc-card" id="generation">
+  <h2><span class="doc-num">7</span> Génération des fiches</h2>
+  <ol>
+    <li><strong>Mode incrémental (activé par défaut)</strong> : l’application conserve les mouvements déjà chargés, ajoute les nouvelles lignes et remplace les lignes existantes dont une valeur a changé. Les fiches déjà générées et inchangées ne sont pas recréées.</li>
+    <li>L’identité d’une ligne est calculée avec <span class="doc-code">N° Bon de Sortie + Référence Bs + Description Bs + N° Mvnt + Type + Date + Date de création + Article</span>. La quantité, le prix et la désignation peuvent donc être corrigés sans créer un doublon.</li>
+    <li>Si tu réinserts exactement le même tableau, aucune fiche n’est régénérée : seules les présences des fichiers sont revérifiées.</li>
+    <li>Si tu ajoutes un nouveau mois à un tableau qui contient déjà les mois précédents, seules les fiches du nouveau mois sont créées ; les anciens mois restent intacts.</li>
+    <li>Si une ligne existante est modifiée, sa fiche est reconstruite avec la nouvelle valeur, puis son PDF est remplacé.</li>
+    <li>Les fichiers orphelins laissés par un ancien découpage sont retirés de la bibliothèque courante, sans toucher aux fiches inchangées.</li>
+    <li>En décochant <strong>Mise à jour incrémentale</strong>, l’ancien comportement revient : la génération courante est vidée puis reconstruite intégralement, et l’ancienne génération est archivée.</li>
+    <li>Par défaut, elle produit uniquement le PDF de chaque fiche. La case <strong>Générer aussi les fichiers Excel</strong> est facultative ; les classeurs déjà présents ne sont pas supprimés. Les fichiers sont comptés séparément et strictement : une fiche n’est marquée disponible que si le fichier existe réellement.</li>
+    <li>Les fiches à créer sont réparties sur un worker par cœur disponible. Les aperçus et enregistrements de l’éditeur prennent la priorité sur la file batch sans bloquer la navigation.</li>
+    <li>Les fichiers sont rangés par catégorie puis par mois sous <span class="doc-code">PartB_Excel</span> et <span class="doc-code">PartB_PDF</span>.</li>
+    <li>La génération courante est copiée dans l’historique avec ses mouvements sources, son index et ses fichiers.</li>
+    <li>Un travail terminé, annulé ou en erreur reste visible dans le journal des tâches. Seules les tâches actives apparaissent dans le suivi.</li>
+  </ol>
+  <div class="doc-callout green"><strong>Exemple :</strong> tableau 1 = janvier + février, puis tableau 2 = janvier + février + mars. Avec le mode incrémental, janvier et février ne sont pas touchés ; seule la fiche de mars est ajoutée.</div>
+  <div class="doc-callout">L’aperçu est rendu dans un fichier temporaire validé comme PDF avant affichage, avec un zoom de 100 % dans l’éditeur. Un simple aperçu n’ajoute aucun PDF à la bibliothèque. Les aperçus et les enregistrements faits depuis l’éditeur sont prioritaires sur la génération en arrière-plan, et les anciennes demandes d’aperçu sont annulées automatiquement.</div>
+  <div class="doc-callout">Changer de page n’attend jamais la fin d’un chargement précédent : les requêtes en cours sont annulées à la navigation et l’overlay de progression ne bloque plus les clics sur la barre latérale.</div>
+</section>
+
+<section class="card doc-card" id="controle">
+  <h2><span class="doc-num">8</span> Contrôle et anomalies</h2>
+  <p>La page Contrôle analyse les mouvements de la génération courante. Elle ne signale que :</p>
+  <ul>
+    <li>un montant strictement supérieur à <strong>{{ threshold_label }}</strong>.</li>
+  </ul>
+  <p>Le seuil s’applique uniquement dans cette page. Un montant négatif ou égal au seuil n’est pas signalé. L’alerte montant est exclue du rapport PDF des anomalies. Aucun ETP inconnu, aucun champ de référence vide et aucune similarité ne sont affichés : les entreprises sont acceptées automatiquement et vous jugez leur activité dans l’analyse des ETP.</p>
+  <div class="doc-callout green">{{ section_display }} n’est jamais signalé : ces fiches sont regroupées par mois et n’ont pas besoin d’intitulé projet dans la source.</div>
+  <p>L’utilisateur peut oublier une alerte avec <strong>Forget</strong> ; le choix est enregistré localement et reste actif après redémarrage. Les lignes sans ETP qui décrivent clairement un service interne sont classées automatiquement dans {{ section_display }}.</p>
+</section>
+
+<section class="card doc-card" id="interface">
+  <h2><span class="doc-num">9</span> Opérations disponibles dans l’interface</h2>
+  <div class="table-wrap">
+    <table class="doc-table">
+      <thead><tr><th>Page</th><th>Opération exacte</th></tr></thead>
+      <tbody>
+        <tr><td>Tableau de bord</td><td>Dépôt du classeur, lancement de la génération, statistiques et accès rapides.</td></tr>
+        <tr><td>Suivi des traitements</td><td>Progression exacte, pause, reprise, annulation et suppression. Pendant qu’une tâche est en cours, Reprendre, Supprimer et Tout supprimer sont désactivés.</td></tr>
+        <tr><td>Bibliothèque</td><td>Filtres par catégorie, mois, disponibilité PDF et texte ; aperçu, impression, édition et téléchargement.</td></tr>
+        <tr><td>Historique des générations</td><td>Ouverture en lecture seule, aperçu, impression, pack ZIP et suppression d’une génération archivée.</td></tr>
+        <tr><td>Impression groupée</td><td>Sélection multiple conservée jusqu’à modification manuelle, rapport d’anomalies inclus dans « Tout sélectionner », PDF groupé triable par date.</td></tr>
+        <tr><td>Contrôle</td><td>Alerte montant, synthèse mensuelle, Forget et génération du rapport PDF.</td></tr>
+        <tr><td>Export</td><td>Export par mois, par catégorie ou par catégorie + mois, en ZIP ou dans un dossier choisi.</td></tr>
+        <tr><td>Analyse des entreprises</td><td>ETP uniquement, sous forme de cartes recherchables, filtrables et triables. Chaque carte ouvre une page de détail avec projets, mois et mouvements, et un rapport annuel imprimable. Un rapport global imprime tous les ETP. Renommer un ETP vers un nom existant fusionne ses mouvements dans l’ETP retenu. Export CSV et rétablissement du modèle restent disponibles.</td></tr>
+        <tr><td>Règles & détails</td><td>Cette page : documentation complète des conditions et des opérations.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>La suppression totale efface la génération courante, les archives, les tâches, l’index, les mouvements et le marqueur de dernière génération. La désinstallation supprime également le dossier de travail sur le Bureau et les données de session de l’application.</p>
+</section>
+
+<section class="card doc-card" id="cas">
+  <h2><span class="doc-num">10</span> Cas limites traités automatiquement</h2>
+  <div class="table-wrap">
+    <table class="doc-table">
+      <thead><tr><th>Situation dans la source</th><th>Traitement appliqué</th></tr></thead>
+      <tbody>
+        <tr><td>Le même tableau est réinséré</td><td>Aucune ligne ajoutée, aucune fiche régénérée ; les fichiers existants sont conservés.</td></tr>
+        <tr><td>Un nouveau mois est ajouté au tableau</td><td>Seules les fiches du nouveau mois sont créées ; les mois précédents restent inchangés.</td></tr>
+        <tr><td>Quantité, prix ou désignation corrigés sur une ligne</td><td>La ligne existante est mise à jour et sa fiche est reconstruite, sans doublon.</td></tr>
+        <tr><td>Un bon de sortie contient plusieurs ODN</td><td>Chaque ODN devient une fiche distincte.</td></tr>
+        <tr><td>Le bon de sortie est vide</td><td>Le regroupement se fait uniquement avec la clé ETP + projet + mois + catégorie.</td></tr>
+        <tr><td>La colonne C contient <span class="doc-code">CMP</span> et <span class="doc-code">RACCORDEMENT ABONNE</span></td><td>Catégorie raccordement, titre complet conservé, clé ODN si présente.</td></tr>
+        <tr><td>La colonne C est vide mais la colonne B contient un code</td><td>Le code de la colonne B sert de titre et de clé projet.</td></tr>
+        <tr><td>La description est vide</td><td>Le type de mouvement donne un intitulé {{ section_display }} exploitable ; aucune fiche n’est créée avec un titre vide.</td></tr>
+        <tr><td>Réintégration avec ETP et catégorie métier</td><td>La ligne rejoint la fiche de cet ETP, pour le même projet et le même mois.</td></tr>
+        <tr><td>Réintégration sans catégorie métier</td><td>La ligne rejoint la fiche {{ section_display }} du mois correspondant.</td></tr>
+        <tr><td>Aucun mois détecté</td><td>Les lignes sont regroupées dans une fiche dédiée, sans libellé de mois trompeur.</td></tr>
+        <tr><td>Anciens fichiers générés avec l’ancienne catégorie</td><td>Ils restent lisibles et sont convertis automatiquement à l’affichage.</td></tr>
+        <tr><td>PDF manquant lors d’un aperçu</td><td>Un PDF temporaire est généré, contrôlé puis supprimé ; la bibliothèque n’est pas modifiée.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card doc-card doc-final">
+  <h2><span class="doc-num">✓</span> Résultat garanti</h2>
+  <p>Chaque fiche est prévisible : une catégorie claire, un mois explicite, un titre lisible et des fichiers réellement présents avant d’être marqués disponibles. {{ section_display }} reste la seule catégorie regroupée par mois, pour éviter des dizaines de petites fiches internes sans intérêt opérationnel.</p>
+  <p>Les catégories utilisées sont : {{ categories|join(', ') }}.</p>
+</section>
+{% endblock %}

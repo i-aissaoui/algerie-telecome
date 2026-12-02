@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% block title %}Suivi des traitements — Algérie Télécom{% endblock %}
+{% block crumb %}Suivi des traitements{% endblock %}
+
+{% block head %}
+<style>
+  .job-layout { display:grid;grid-template-columns:minmax(280px,.85fr) minmax(320px,1.15fr);gap:18px; }
+  .job-row { display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:11px;margin-bottom:9px;cursor:pointer;background:#fff;text-decoration:none;color:inherit; }
+  .job-row:hover { background:#f4f9ff;border-color:#bcd7f3; }
+  .job-row.selected { border-color:var(--blue);box-shadow:0 0 0 2px rgba(0,85,165,.12); }
+  .job-row strong { font-size:13px;color:var(--blue); }
+  .job-row .meta { font-size:11px;color:var(--muted);display:flex;justify-content:space-between;gap:10px; }
+  .job-detail h2 { margin-bottom:4px; }
+  .job-phase { font-weight:700;color:var(--blue);font-size:15px;min-height:22px; }
+  .job-entity { color:var(--muted);font-size:13px;word-break:break-word;min-height:20px;margin:6px 0 14px; }
+  .job-bar { height:20px;background:#e5edf5;border-radius:99px;overflow:hidden;margin:12px 0 8px; }
+  .job-bar > div { height:100%;background:linear-gradient(90deg,var(--blue),var(--green));transition:width .25s ease; }
+  .job-percent { font-size:22px;font-weight:800;color:var(--blue); }
+  .job-count { font-size:14px;color:#37424d;margin-left:10px; }
+  .job-actions { display:flex;gap:8px;flex-wrap:wrap;margin-top:18px; }
+  .job-list-head { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap; }
+  .job-list-actions { display:flex;gap:8px;flex-wrap:wrap; }
+  .job-list-actions .btn { padding:7px 10px;font-size:11px; }
+  .status { display:inline-block;border-radius:999px;padding:4px 11px;font-size:11px;font-weight:800;background:#eef5fc;color:var(--blue); }
+  .status.running { background:#e8f6ef;color:#007a3d; }
+  .status.paused { background:#fff4d6;color:#8a6100; }
+  .status.done { background:#dff3e8;color:#007a3d; }
+  .status.error, .status.cancelled { background:#fdeaea;color:var(--danger); }
+  @media (max-width:980px){ .job-layout{grid-template-columns:1fr;} }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>Suivi des traitements</h1>
+<div class="sub">Seuls les traitements en cours ou en pause sont affichés. Les traitements terminés, annulés ou en erreur disparaissent automatiquement du suivi ; leurs fichiers restent dans la Bibliothèque et l’Historique.</div>
+<div id="busyBanner" class="sub" style="color:var(--danger);font-weight:700;margin-top:8px;" hidden>Traitement en cours : Reprendre, Supprimer et Tout supprimer sont désactivés jusqu’à la fin.</div>
+
+<div class="job-layout">
+  <div class="card">
+    <div class="job-list-head">
+      <h2>Traitements</h2>
+      <div class="job-list-actions">
+        <button class="btn red" id="deleteAllJobs" type="button">Tout supprimer</button>
+      </div>
+    </div>
+    <div id="jobList"><div class="empty">Chargement…</div></div>
+  </div>
+  <div class="card job-detail" id="jobDetail">
+    <div class="empty">Sélectionnez un traitement.</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const initialSelected = {{ (selected_job or '')|tojson }};
+  const jobListNode = document.getElementById("jobList");
+  const detailNode = document.getElementById("jobDetail");
+  let selected = initialSelected;
+  let jobs = [];
+
+  const typeLabels = {
+    generate_all: "Génération complète",
+    regenerate_missing: "Régénération des fichiers manquants",
+    apply_rules: "Application des corrections Contrôle"
+  };
+  const statusLabels = {
+    queued: "En attente",
+    running: "En cours",
+    paused: "En pause",
+    done: "Terminé",
+    error: "Erreur",
+    cancelled: "Annulé"
+  };
+
+  function esc(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, character => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[character]);
+  }
+
+  function fmtPercent(value) {
+    return (Number(value) || 0).toFixed(1).replace(".", ",") + " %";
+  }
+
+  function renderList() {
+    if (!jobs.length) {
+      jobListNode.innerHTML = '<div class="empty">Aucun traitement pour le moment. Lancez une génération depuis le tableau de bord.</div>';
+      return;
+    }
+    jobListNode.innerHTML = jobs.map(job => `
+      <a class="job-row ${job.id === selected ? "selected" : ""}" href="/traitements?job=${encodeURIComponent(job.id)}">
+        <strong>${esc(typeLabels[job.type] || job.type || "Traitement")}</strong>
+        <span class="meta"><span>${esc(statusLabels[job.status] || job.status)}</span><span>${fmtPercent(job.percent)}</span></span>
+        <span class="meta"><span>${Number(job.current || 0)} / ${Number(job.total || 0)}</span><span>${esc((job.updated_at || "").slice(-8))}</span></span>
+      </a>`).join("");
+  }
+
+  function renderDetail() {
+    const job = jobs.find(item => item.id === selected);
+    if (!job) {
+      detailNode.innerHTML = '<div class="empty">Traitement sélectionné introuvable.</div>';
+      return;
+    }
+    const status = job.status || "queued";
+    const canControl = ["queued", "running", "paused"].includes(status);
+    const anyRunning = jobs.some(item => item.status === "running");
+    const canPause = canControl && status === "running";
+    const canResume = canControl && status === "paused" && !anyRunning;
+    const canCancel = canControl && status === "running";
+    detailNode.innerHTML = `
+      <h2>${esc(typeLabels[job.type] || job.type || "Traitement")}</h2>
+      <div class="sub">${esc(job.source_name || "")} · ${esc(job.id)}</div>
+      <span class="status ${esc(status)}">${esc(statusLabels[status] || status)}</span>
+      <div class="job-phase" style="margin-top:16px;">${esc(job.phase || "")}</div>
+      <div class="job-entity">${esc(job.entity || "")}</div>
+      <div class="job-bar"><div style="width:${Math.max(0, Math.min(100, Number(job.percent) || 0))}%;"></div></div>
+      <div><span class="job-percent">${fmtPercent(job.percent)}</span><span class="job-count">${Number(job.current || 0)} / ${Number(job.total || 0)} fiche(s)</span></div>
+      ${job.error ? '<p style="color:var(--danger);font-size:13px;">' + esc(job.error) + '</p>' : ''}
+      <div class="job-actions">
+        ${canPause ? '<button class="btn light" type="button" data-action="pause">Pause</button>' : ''}
+        ${canResume ? '<button class="btn green" type="button" data-action="resume">Reprendre</button>' : '<button class="btn green" type="button" disabled>Reprendre</button>'}
+        ${canCancel ? '<button class="btn red" type="button" data-action="cancel">Annuler</button>' : ''}
+        <button class="btn red" type="button" data-action="delete"${anyRunning ? " disabled" : ""}>Supprimer</button>
+      </div>`;
+  }
+
+  async function refresh() {
+    try {
+      const response = await fetch("/api/jobs", { cache: "no-store" });
+      const data = await response.json();
+      jobs = data.jobs || [];
+      if (!jobs.some(job => job.id === selected)) selected = jobs.length ? jobs[0].id : "";
+      const busy = jobs.some(job => job.status === "running");
+      const banner = document.getElementById("busyBanner");
+      if (banner) banner.hidden = !busy;
+      const deleteAll = document.getElementById("deleteAllJobs");
+      if (deleteAll) deleteAll.disabled = busy;
+      renderList();
+      renderDetail();
+    } catch (error) {
+      jobListNode.innerHTML = '<div class="empty">Suivi temporairement indisponible…</div>';
+    }
+  }
+
+  detailNode.addEventListener("click", async event => {
+    const button = event.target.closest("button[data-action]");
+    if (!button || !selected) return;
+    const action = button.dataset.action;
+    const jobId = selected;
+    const job = jobs.find(item => item.id === jobId);
+    const busy = jobs.some(item => item.status === "running");
+    if (busy && (action === "resume" || action === "delete")) {
+      window.alert("Une tâche est en cours. Cette action sera disponible à la fin.");
+      button.disabled = false;
+      await refresh();
+      return;
+    }
+    button.disabled = true;
+
+    // React instantly; the server confirms on the next poll.
+    if (job && action === "pause") { job.status = "paused"; renderList(); renderDetail(); }
+    if (job && action === "resume") { job.status = "running"; renderList(); renderDetail(); }
+    if (action === "cancel" || action === "delete") {
+      jobs = jobs.filter(item => item.id !== jobId);
+      selected = jobs.length ? jobs[0].id : "";
+      renderList();
+      renderDetail();
+    }
+
+    try {
+      await fetch(`/api/jobs/${encodeURIComponent(jobId)}/${action}`, { method: "POST" });
+      await refresh();
+    } catch (error) {
+      await refresh();
+    }
+  });
+
+  async function bulkDelete(url, confirmMessage) {
+    if (!window.confirm(confirmMessage)) return;
+    const response = await fetch(url, { method: "POST" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Suppression impossible.");
+    await refresh();
+    return data.deleted || 0;
+  }
+
+  document.getElementById("deleteAllJobs").addEventListener("click", async event => {
+    if (jobs.some(job => job.status === "running")) {
+      window.alert("Une tâche est en cours. Suppression indisponible.");
+      return;
+    }
+    event.currentTarget.disabled = true;
+    try {
+      await bulkDelete("/api/jobs/delete-all", "Supprimer tous les traitements, y compris celui en cours ?");
+    } catch (error) {
+      window.alert(error.message || "Suppression impossible.");
+    } finally {
+      event.currentTarget.disabled = false;
+    }
+  });
+
+  refresh();
+  setInterval(refresh, 900);
+</script>
+{% endblock %}

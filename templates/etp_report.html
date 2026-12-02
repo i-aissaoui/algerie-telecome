@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rapport {{ entity }} — {{ year }} — Algérie Télécom</title>
+  <style>
+    @page { size:A4; margin:12mm; }
+    :root { --blue:#0055a5; --ink:#1f2933; --muted:#66727c; --line:#dfe8f2; --danger:#c62828; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI",Arial,sans-serif; color:var(--ink); font-size:11px; line-height:1.4; }
+    .no-print { display:flex; gap:9px; align-items:center; padding:12px 18px; background:#eef5fc; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:2; }
+    .no-print button, .no-print a { font:inherit; font-weight:700; padding:8px 13px; border-radius:8px; border:1px solid var(--blue); background:var(--blue); color:#fff; text-decoration:none; cursor:pointer; }
+    .no-print a { background:#fff; color:var(--blue); }
+    .report-head { display:flex; gap:16px; align-items:center; border-bottom:3px solid var(--blue); padding:10px 18px 16px; margin-bottom:14px; }
+    .report-head img { width:64px; height:64px; object-fit:contain; }
+    .report-head h1 { margin:0; font-size:21px; color:var(--blue); }
+    .report-head .sub { color:var(--muted); font-size:12px; margin-top:4px; }
+    .summary { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; margin:0 18px 16px; }
+    .summary div { background:#f6faff; border:1px solid var(--line); border-radius:8px; padding:8px; text-align:center; }
+    .summary strong { display:block; font-size:17px; color:var(--blue); }
+    .summary span { font-size:9px; color:var(--muted); text-transform:uppercase; }
+    .note { margin:0 18px 14px; color:var(--danger); font-weight:700; }
+    .project { margin:0 18px 18px; }
+    .project h2 { font-size:14px; color:var(--blue); margin:0 0 6px; }
+    .meta { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:7px; }
+    .meta span { background:#eef5fc; border-radius:999px; padding:3px 8px; font-size:10px; }
+    table { width:100%; border-collapse:collapse; font-size:9px; }
+    th, td { border:1px solid var(--line); padding:4px 5px; text-align:left; vertical-align:top; }
+    th { background:#f2f7fc; font-size:9px; text-transform:uppercase; }
+    td.num { text-align:right; white-space:nowrap; }
+    .merged { color:var(--danger); font-weight:700; }
+    .page-break { break-before:page; page-break-before:always; }
+    footer { margin:18px; border-top:1px solid var(--line); padding-top:8px; color:var(--muted); font-size:9px; }
+    @media print { .no-print { display:none !important; } body { font-size:9px; } .report-head { padding-top:0; } }
+  </style>
+</head>
+<body>
+  <div class="no-print">
+    <button type="button" onclick="window.print()">Imprimer / enregistrer en PDF</button>
+    <form method="get" action="{{ url_for('analyse_entreprise_rapport', entity_name=entity) }}" style="display:inline-flex;gap:6px;align-items:center;">
+      <select name="year" aria-label="Année du rapport">
+        <option value="all"{% if year == 'Toutes les années' %} selected{% endif %}>Toutes les années</option>
+        {% for option in years %}<option value="{{ option }}"{% if year == option %} selected{% endif %}>{{ option }}</option>{% endfor %}
+      </select>
+      <button type="submit" style="background:#fff;color:var(--blue);">Changer d’année</button>
+    </form>
+    <a href="{{ url_for('analyse_entreprise_detail', entity_name=entity) }}">← Retour au détail</a>
+    <a href="{{ url_for('referentiel') }}">Analyse des entreprises</a>
+  </div>
+
+  <header class="report-head">
+    <img src="{{ url_for('static', filename='algerie_telecom.png') }}" alt="Algérie Télécom">
+    <div>
+      <h1>Rapport annuel ETP</h1>
+      <div class="sub"><strong>{{ entity }}</strong> · Année {{ year }}</div>
+      <div class="sub">
+        {% if official %}
+        Référentiel : {{ official.get('Nom ETP', entity) }} · N° BC {{ official.get('N° BC', '') or '—' }} · {{ official.get('Intitulé Projet', '') or '—' }}
+        {% else %}Entreprise non référencée{% endif %}
+      </div>
+    </div>
+  </header>
+
+  <div class="summary">
+    <div><strong>{{ total_lines }}</strong><span>Lignes</span></div>
+    <div><strong>{{ projects|length }}</strong><span>Projets / mois</span></div>
+    <div><strong>{{ summary.get('sorties', 0) }}</strong><span>Sorties</span></div>
+    <div><strong>{{ summary.get('reintegrations', 0) }}</strong><span>Réintégrations</span></div>
+    <div><strong>{{ summary.get('sortie_articles', 0) }}</strong><span>Articles</span></div>
+    <div><strong>{{ "%.2f"|format(total_amount) }}</strong><span>Montant</span></div>
+  </div>
+  {% if merged_from %}<div class="note">ETP fusionnés dans celui-ci : {{ merged_from|join(', ') }}</div>{% endif %}
+
+  {% for group in projects %}
+  <section class="project{% if not loop.first %} page-break{% endif %}">
+    <h2>{{ group.project }}</h2>
+    <div class="meta">
+      <span>Catégorie : {{ group.category }}</span>
+      <span>Mois : {{ group.month }}</span>
+      <span>{{ group.lines }} ligne(s)</span>
+      <span>{{ group.sorties }} sortie(s)</span>
+      <span>{{ group.reintegrations }} réintégration(s)</span>
+      <span>{{ group.articles }} article(s)</span>
+      <span>{{ "%.2f"|format(group.amount) }}</span>
+    </div>
+    <table>
+      <thead><tr><th>Date</th><th>Création</th><th>Type</th><th>N° BS</th><th>Référence Bs</th><th>Description Bs</th><th>Article</th><th>Désignation</th><th>Qté</th><th>P.U.</th><th>Montant</th><th>ETP d’origine</th></tr></thead>
+      <tbody>
+        {% for row in group.movements %}
+        <tr>
+          <td>{{ row.date or '—' }}</td><td>{{ row.created or '—' }}</td><td>{{ row.type or '—' }}</td>
+          <td>{{ row.num_bs or '—' }}</td><td>{{ row.ref or '—' }}</td><td>{{ row.description or '—' }}</td>
+          <td>{{ row.article or '—' }}</td><td>{{ row.designation or '—' }}</td>
+          <td class="num">{{ "%.2f"|format(row.quantity) }}</td><td class="num">{{ "%.2f"|format(row.price) }}</td>
+          <td class="num">{{ "%.2f"|format(row.amount) }}</td>
+          <td>{% if row.original and row.original != entity %}<span class="merged">{{ row.original }}</span>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% else %}
+  <div class="project">Aucun mouvement pour cette année.</div>
+  {% endfor %}
+
+  <footer>Algérie Télécom — Direction des Opérations et de la Technologie · Direction Technique · Rapport généré le {{ generated_at }} localement, sans connexion Internet.</footer>
+</body>
+</html>

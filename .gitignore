@@ -1,0 +1,50 @@
+# Real / confidential Algérie Télécom data files (NEVER commit)
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+*.pdf
+regles_controle.json
+jobs.json
+derniere_generation.txt
+Fournisseurs_Ref.csv
+
+# Generated outputs & history
+generated/
+historique/
+
+# Logs & runtime state
+*.log
+app.log
+
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Installers, binaries & large artifacts
+*.exe
+*.msi
+/dist/
+/build/
+dist_windows/
+offline_payload/
+offline_build/downloads/
+offline_build/python/
+offline_build/test_data/
+offline_build/build_backend/
+offline_build/miktex_installer_work/
+offline_build/miktex_ready.txt
+offline_build/npm_install.stamp
+offline_build/backend_fingerprint.txt
+offline_build/warmup.*
+
+# Electron dependencies & build outputs
+electron/node_modules/
+electron/dist/
+
+# OS files
+.DS_Store
+Thumbs.db

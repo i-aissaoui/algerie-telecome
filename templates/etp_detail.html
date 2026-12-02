@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% block title %}Détail {{ entity }} — Algérie Télécom{% endblock %}
+{% block crumb %}Analyse des entreprises / {{ entity }}{% endblock %}
+
+{% block head %}
+<style>
+  .detail-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:14px 0 18px; }
+  .detail-stat { background:#f8fbff; border:1px solid #d5e4f4; border-radius:10px; padding:12px 14px; }
+  .detail-stat strong { display:block; font-size:19px; color:var(--blue); }
+  .detail-stat span { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .detail-card { margin-bottom:18px; }
+  .detail-meta { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 12px; }
+  .detail-pill { background:#eef5fc; border-radius:999px; padding:4px 10px; font-size:11px; color:#37424d; }
+  .detail-table { width:100%; border-collapse:collapse; font-size:11px; }
+  .detail-table th, .detail-table td { border-bottom:1px solid #e3ebf4; padding:6px 7px; text-align:left; vertical-align:top; }
+  .detail-table th { background:#f2f7fc; color:#37424d; font-size:10px; text-transform:uppercase; letter-spacing:.03em; }
+  .detail-table tr:hover td { background:#f8fbff; }
+  .detail-table .num { text-align:right; white-space:nowrap; }
+  .detail-original { color:var(--danger); font-weight:700; }
+  .detail-empty { padding:24px; text-align:center; color:var(--muted); }
+  .etp-merge-inline { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin-top:12px; padding-top:12px; border-top:1px solid #e2e8f0; }
+  .etp-merge-inline label { flex:1; min-width:240px; font-size:12px; font-weight:700; color:#334155; }
+  .etp-merge-inline input { width:100%; margin-top:5px; padding:9px 11px; border:1px solid #cbd5e1; border-radius:9px; font-size:13px; }
+  .etp-merge-status { margin-top:8px; font-size:12px; font-weight:700; color:#047857; min-height:18px; }
+  .etp-merge-status.error { color:var(--danger); }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>{{ entity }}</h1>
+<p class="sub">Détail complet des mouvements de cette entreprise, regroupés par projet, catégorie et mois. {% if not analysis_ready %}L’analyse globale est encore en cours ; ce détail est calculé directement depuis les mouvements disponibles.{% endif %}</p>
+
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;">
+  <a class="btn light" href="{{ url_for('referentiel') }}">← Retour à l’analyse des entreprises</a>
+  <form method="get" action="{{ url_for('analyse_entreprise_rapport', entity_name=entity) }}" target="_blank" rel="noopener" style="display:flex;gap:6px;align-items:center;">
+    <select name="year" aria-label="Année du rapport">
+      {% set report_year = request.args.get('year') or (years[-1] if years else '') %}
+      <option value="all"{% if not report_year %} selected{% endif %}>Toutes les années</option>
+      {% for year in years %}<option value="{{ year }}"{% if year == report_year %} selected{% endif %}>{{ year }}</option>{% endfor %}
+    </select>
+    <button class="btn blue" type="submit">Imprimer le rapport annuel</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Identité du référentiel</h2>
+  <div class="sub">
+    {% if official %}
+      <strong>{{ official.get('Nom ETP', entity) }}</strong><br>
+      N° BC : {{ official.get('N° BC', '') or '—' }} · Intitulé projet : {{ official.get('Intitulé Projet', '') or '—' }}
+    {% else %}
+      Entreprise non référencée. Acceptez-la depuis l’analyse ou corrigez le référentiel pour fusionner ses mouvements.
+    {% endif %}
+  </div>
+  {% if merged_from %}<div class="sub">ETP fusionnés dans celui-ci : <span class="detail-original">{{ merged_from|join(', ') }}</span></div>{% endif %}
+  <form id="detailRenameForm" class="etp-merge-inline">
+    <label>Corriger le nom ou fusionner vers un ETP existant
+      <input id="detailRenameTarget" type="text" list="detailEtpTargets" placeholder="Choisir un ETP cible ou taper le nom corrigé…" autocomplete="off" required>
+      <datalist id="detailEtpTargets"></datalist>
+    </label>
+    <button class="btn blue" id="detailRenameSubmit" type="submit">Renommer / Fusionner</button>
+  </form>
+  <div id="detailRenameStatus" class="etp-merge-status" aria-live="polite"></div>
+</div>
+
+<div class="detail-summary">
+  <div class="detail-stat"><strong>{{ total_lines }}</strong><span>Lignes de mouvement</span></div>
+  <div class="detail-stat"><strong>{{ summary.get('projects', projects|length) }}</strong><span>Projets</span></div>
+  <div class="detail-stat"><strong>{{ summary.get('sorties', 0) }}</strong><span>Sorties</span></div>
+  <div class="detail-stat"><strong>{{ summary.get('reintegrations', 0) }}</strong><span>Réintégrations</span></div>
+  <div class="detail-stat"><strong>{{ summary.get('sortie_articles', 0) }}</strong><span>Articles sortants</span></div>
+  <div class="detail-stat"><strong>{{ "%.2f"|format(total_amount) }}</strong><span>Montant calculé</span></div>
+</div>
+
+{% for group in projects %}
+<div class="card detail-card">
+  <h2>{{ group.project }}</h2>
+  <div class="detail-meta">
+    <span class="detail-pill">Catégorie : {{ group.category }}</span>
+    <span class="detail-pill">Mois : {{ group.month }}</span>
+    <span class="detail-pill">{{ group.lines }} ligne(s)</span>
+    <span class="detail-pill">{{ group.sorties }} sortie(s)</span>
+    <span class="detail-pill">{{ group.reintegrations }} réintégration(s)</span>
+    <span class="detail-pill">{{ group.articles }} article(s) distinct(s)</span>
+    <span class="detail-pill">{{ "%.2f"|format(group.amount) }}</span>
+  </div>
+  <div class="table-wrap">
+    <table class="detail-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Création</th>
+          <th>Type</th>
+          <th>N° BS</th>
+          <th>Référence Bs</th>
+          <th>Description Bs</th>
+          <th>Article</th>
+          <th>Désignation</th>
+          <th class="num">Qté</th>
+          <th class="num">P.U.</th>
+          <th class="num">Montant</th>
+          <th>ETP d’origine</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in group.movements %}
+        <tr>
+          <td>{{ row.date or '—' }}</td>
+          <td>{{ row.created or '—' }}</td>
+          <td>{{ row.type or '—' }}</td>
+          <td>{{ row.num_bs or '—' }}</td>
+          <td>{{ row.ref or '—' }}</td>
+          <td>{{ row.description or '—' }}</td>
+          <td>{{ row.article or '—' }}</td>
+          <td>{{ row.designation or '—' }}</td>
+          <td class="num">{{ "%.2f"|format(row.quantity) }}</td>
+          <td class="num">{{ "%.2f"|format(row.price) }}</td>
+          <td class="num">{{ "%.2f"|format(row.amount) }}</td>
+          <td>{% if row.original and row.original != entity %}<span class="detail-original">{{ row.original }}</span>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="card detail-empty">Aucun mouvement détaillé disponible pour cette entreprise.</div>
+{% endfor %}
+
+<script>
+(function () {
+  const form = document.getElementById("detailRenameForm");
+  if (!form) return;
+  const targetInput = document.getElementById("detailRenameTarget");
+  const targetList = document.getElementById("detailEtpTargets");
+  const statusEl = document.getElementById("detailRenameStatus");
+  const submitBtn = document.getElementById("detailRenameSubmit");
+  const currentEntity = {{ entity|tojson }};
+  const currentOfficial = {{ (official.get('Nom ETP', '') if official else '')|tojson }};
+  let refRows = [];
+  let refFields = ["Nom ETP", "N° Contrat", "N° BC", "N° ODS", "Annexe", "Intitulé Projet"];
+
+  function normName(value) {
+    return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+  }
+
+  async function loadTargets() {
+    const res = await fetch({{ url_for('referentiel')|tojson }}, { cache: "no-store" });
+    const html = await res.text();
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const rowsEl = doc.getElementById("refRowsData");
+    const fieldsEl = doc.getElementById("refFieldsData");
+    if (rowsEl) refRows = JSON.parse(rowsEl.textContent || "[]");
+    if (fieldsEl) refFields = JSON.parse(fieldsEl.textContent || "[]");
+    const byKey = new Map();
+    refRows.forEach(function (r) {
+      const n = String((r && r["Nom ETP"]) || "").trim();
+      const k = normName(n);
+      if (k && k !== normName(currentEntity) && !byKey.has(k)) byKey.set(k, n);
+    });
+    doc.querySelectorAll("[data-rename-entity]").forEach(function (b) {
+      const n = String(b.dataset.renameEntity || "").trim();
+      const k = normName(n);
+      if (k && k !== normName(currentEntity) && !byKey.has(k)) byKey.set(k, n);
+    });
+    targetList.innerHTML = "";
+    byKey.forEach(function (n) {
+      const opt = document.createElement("option");
+      opt.value = n;
+      targetList.appendChild(opt);
+    });
+    return byKey;
+  }
+
+  const readyTargets = loadTargets().catch(function () { return new Map(); });
+
+  form.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const rawTarget = (targetInput.value || "").trim();
+    if (!rawTarget || normName(rawTarget) === normName(currentEntity)) {
+      statusEl.className = "etp-merge-status error";
+      statusEl.textContent = "Saisissez un nom différent de l’ETP actuel.";
+      return;
+    }
+    submitBtn.disabled = true;
+    statusEl.className = "etp-merge-status";
+    statusEl.textContent = "Fusion et regroupement en cours…";
+    try {
+      const known = await readyTargets;
+      const targetName = known.get(normName(rawTarget)) || rawTarget;
+      const sourceKey = normName(currentEntity);
+      const officialKey = normName(currentOfficial);
+      const targetKey = normName(targetName);
+      const blankRow = function () {
+        const obj = {};
+        refFields.forEach(function (f) { obj[f] = ""; });
+        return obj;
+      };
+      const submitted = [];
+      let matched = null;
+      refRows.forEach(function (row) {
+        const clone = blankRow();
+        refFields.forEach(function (f) { clone[f] = String((row && row[f]) || "").trim(); });
+        const rk = normName(clone["Nom ETP"]);
+        if (!matched && (rk === sourceKey || (officialKey && rk === officialKey && rk !== targetKey))) {
+          matched = clone;
+        } else {
+          submitted.push(clone);
+        }
+      });
+      if (matched) {
+        const oldName = matched["Nom ETP"];
+        matched["_original"] = oldName;
+        matched["Nom ETP"] = targetName;
+        submitted.push(matched);
+        if (normName(oldName) !== sourceKey) {
+          const extra = blankRow();
+          extra["_original"] = currentEntity;
+          extra["Nom ETP"] = targetName;
+          submitted.push(extra);
+        }
+      } else {
+        const aliasRow = blankRow();
+        aliasRow["_original"] = currentEntity;
+        aliasRow["Nom ETP"] = targetName;
+        submitted.push(aliasRow);
+      }
+      const res = await fetch("/referentiel/enregistrer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rows: submitted })
+      });
+      const data = await res.json().catch(function () { return {}; });
+      if (!res.ok || data.status !== "ok") throw new Error(data.error || "Fusion impossible.");
+      statusEl.textContent = (data.message || "Fusion enregistrée.") + " Redirection…";
+      setTimeout(function () { window.location.assign({{ url_for('referentiel')|tojson }}); }, 1100);
+    } catch (error) {
+      statusEl.className = "etp-merge-status error";
+      statusEl.textContent = error.message || "Erreur lors de la fusion.";
+      submitBtn.disabled = false;
+    }
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% block title %}Contrôle et synthèse — Algérie Télécom{% endblock %}
+{% block crumb %}Contrôle{% endblock %}
+
+{% block content %}
+<style>
+  .anomaly-hover { display:inline-block; max-width:100%; }
+  .anomaly-hover > .anomaly-summary { cursor:help; border-bottom:1px dotted var(--blue); }
+  .anomaly-popup { position:fixed; z-index:2000; width:360px; max-width:calc(100vw - 24px); background:#fff; border:1px solid #9db9d6; border-radius:4px; box-shadow:0 14px 34px rgba(15,32,50,.26); font-size:12px; line-height:1.5; pointer-events:none; overflow:hidden; }
+  .anomaly-popup[hidden] { display:none !important; }
+  .anomaly-popup-title { background:linear-gradient(#f8fbfe,#eaf2fb); border-bottom:1px solid #c9dcf0; padding:7px 10px; color:#1f4d7a; font-weight:800; display:flex; align-items:center; gap:7px; }
+  .anomaly-popup-title .pip { width:9px;height:9px;border-radius:50%;background:#e8a33d;box-shadow:0 0 0 2px rgba(232,163,61,.18); }
+  .anomaly-popup-body { padding:10px 12px; max-height:46vh; overflow:auto; }
+  .anomaly-popup-row { display:grid; grid-template-columns:88px 1fr; gap:8px; margin-bottom:5px; }
+  .anomaly-popup-row strong { color:#2c5f93; }
+  .anomaly-popup-row span { word-break:break-word; color:#2c3742; }
+  .anomaly-popup-row.problem span { color:#b3261e; font-weight:700; }
+  .synth-actions { white-space:nowrap; }
+  .synth-actions .btn { padding:6px 9px; font-size:11px; }
+  .anomaly-actions { display:flex; flex-direction:column; gap:6px; align-items:flex-start; }
+  .fix-line { display:flex; gap:5px; align-items:center; }
+  .fix-line input[type="text"] { width:210px; max-width:100%; padding:5px 7px; border:1px solid var(--line); border-radius:6px; font-size:11px; }
+  .section-badge { display:inline-block; margin-left:6px; padding:2px 6px; border-radius:999px; background:#e8f3ff; color:#1f4d7a; font-size:10px; font-weight:800; }
+  .amount-alert { color:#b3261e; font-weight:800; }
+</style>
+<h1>Contrôle et synthèse</h1>
+<div class="sub">Vérification automatique des mouvements, synthèse par catégorie et anomalies détectées. Cliquez sur une anomalie pour ouvrir directement la fiche à corriger.</div>
+
+<div class="toolbar">
+  <a class="btn blue" href="{{ url_for('results_partb', job_id=job_id) }}">Retour au résumé de génération</a>
+  <form class="js-task-form" method="post" action="{{ url_for('anomaly_report') }}" data-task-title="Génération du rapport anomalies…">
+    <button class="btn green" type="submit">Ajouter le rapport anomalies à l’impression</button>
+  </form>
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+  <h2>Synthèse mensuelle</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Catégorie</th><th>Mois</th><th class="num">Fiches</th><th class="num">Mouvements</th><th class="num">Montant HT</th><th class="actions">Actions</th></tr>
+      </thead>
+      <tbody>
+        {% for row in recap %}
+        <tr>
+          <td>{{ row.category }}</td>
+          <td>{{ row.month }}</td>
+          <td class="num">{{ row.files }}</td>
+          <td class="num">{{ row.movements }}</td>
+          <td class="num">{{ '%.2f'|format(row.value) }}</td>
+          <td class="synth-actions">
+            <a class="btn light" href="{{ url_for('library', category=row.category, month=row.month) }}">Voir les fiches</a>
+            <a class="btn light" href="{{ url_for('print_queue', category=row.category, month=row.month) }}">Imprimer</a>
+            <a class="btn light" href="{{ url_for('export_page', category=row.category, month=row.month) }}">Exporter</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty">Aucune donnée.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Anomalies et contrôles</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ETP / entité</th>
+          <th>Période(s)</th>
+          <th>Types</th>
+          <th class="num">Lignes</th>
+          <th class="num">Montant HT</th>
+          <th>Points à corriger</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in anomalies %}
+        <tr class="anomaly-row" data-url="{% if row.fiche_id %}{{ url_for('edit_fiche', fiche_id=row.fiche_id) }}{% elif row.generation_id %}{{ url_for('generation_detail', generation_id=row.generation_id) }}{% endif %}">
+          <td>
+            <div class="anomaly-hover" tabindex="0" data-index="{{ loop.index0 }}">
+              <span class="anomaly-summary">
+                {% if row.fiche_id %}
+                <a href="{{ url_for('edit_fiche', fiche_id=row.fiche_id) }}" title="Modifier cette fiche">{{ row.display_entity or row.entity }}</a>
+                {% elif row.generation_id %}
+                <a href="{{ url_for('generation_detail', generation_id=row.generation_id) }}" title="Ouvrir cette génération">{{ row.display_entity or row.entity }}</a>
+                {% else %}
+                {{ row.display_entity or row.entity }}
+                {% endif %}
+              </span>
+              {% if row.section_interne %}<span class="section-badge">SECTION INTERNE</span>{% endif %}
+            </div>
+          </td>
+          <td>{{ row.months or '—' }}</td>
+          <td>{{ row.movement_types or '—' }}</td>
+          <td class="num">{{ row.rows }}</td>
+          <td class="num{% if row.amount_alert %} amount-alert{% endif %}">{{ '%.2f'|format(row.value) }}</td>
+          <td>{{ row.missing }}</td>
+          <td>
+            <div class="anomaly-actions">
+              {% if row.fiche_id %}
+              <a class="btn light" href="{{ url_for('edit_fiche', fiche_id=row.fiche_id) }}">Modifier la fiche</a>
+              {% elif row.generation_id %}
+              <a class="btn light" href="{{ url_for('generation_detail', generation_id=row.generation_id) }}">Ouvrir la génération</a>
+              {% endif %}
+              <form class="js-task-form" method="post" action="{{ url_for('anomaly_forget', job_id=job_id) }}" data-task-title="Oubli de l’anomalie…">
+                <input type="hidden" name="key" value="{{ row.key }}">
+                <input type="hidden" name="entity" value="{{ row.display_entity or row.entity }}">
+                <input type="hidden" name="missing" value="{{ row.missing }}">
+                <input type="hidden" name="details" value="{{ row.details }}">
+                <button class="btn light" type="submit">Forget</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="empty">Aucune anomalie détectée.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div id="anomalyPopup" class="anomaly-popup" hidden>
+  <div class="anomaly-popup-title"><span class="pip"></span>Détail de l’anomalie</div>
+  <div class="anomaly-popup-body"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const anomalyData = {{ anomalies|tojson }};
+  const anomalyPopup = document.getElementById("anomalyPopup");
+  const anomalyPopupBody = anomalyPopup.querySelector(".anomaly-popup-body");
+  let anomalyTimer = 0;
+  let anomalyFrame = 0;
+  let anomalyX = 0;
+  let anomalyY = 0;
+
+  function anomalyLine(label, value, problem) {
+    const row = document.createElement("div");
+    row.className = "anomaly-popup-row" + (problem ? " problem" : "");
+    const strong = document.createElement("strong");
+    strong.textContent = label;
+    const span = document.createElement("span");
+    span.textContent = value == null || value === "" ? "—" : String(value);
+    row.appendChild(strong);
+    row.appendChild(span);
+    anomalyPopupBody.appendChild(row);
+  }
+
+  function anomalyCause(row) {
+    const missing = String(row.missing || "");
+    if (missing.indexOf("Montant anormal") >= 0) {
+      return "Montant supérieur à 100 000 000 dans le fichier source. À vérifier par le service comptable.";
+    }
+    if (missing.indexOf("N° BC") >= 0 || missing.indexOf("Intitulé Projet") >= 0 || missing.indexOf("Annexe") >= 0) {
+      return "Référence BC ou intitulé de projet vide dans le référentiel local.";
+    }
+    if (String(row.details || "").indexOf("Description projet vide") >= 0) {
+      return "Colonne Description vide et aucun intitulé de remplacement disponible.";
+    }
+    if (row.section_interne) {
+      return "Aucun ETP détecté : classé SECTION INTERNE automatiquement.";
+    }
+    return "Vérifier le fichier source et la fiche générée.";
+  }
+
+  function fillAnomalyPopup(index) {
+    const row = anomalyData[index] || {};
+    anomalyPopupBody.innerHTML = "";
+    anomalyLine("ETP / entité", row.entity);
+    anomalyLine("Points à vérifier", row.missing, true);
+    anomalyLine("Cause probable", anomalyCause(row), true);
+    anomalyLine("Détails", row.details);
+    anomalyLine("Période(s)", row.months);
+    anomalyLine("Type(s)", row.movement_types);
+    anomalyLine("Lignes", row.rows);
+    anomalyLine("Montant HT", Number(row.value || 0).toFixed(2));
+    anomalyLine("Fiche cible", row.fiche_id || row.generation_id || "—");
+  }
+
+  function placeAnomalyPopup() {
+    anomalyFrame = 0;
+    if (anomalyPopup.hidden) return;
+    const pad = 12;
+    const rect = anomalyPopup.getBoundingClientRect();
+    let left = anomalyX + 18;
+    let top = anomalyY + 14;
+    if (left + rect.width + pad > window.innerWidth) left = Math.max(pad, anomalyX - rect.width - 18);
+    if (top + rect.height + pad > window.innerHeight) top = Math.max(pad, window.innerHeight - rect.height - pad);
+    anomalyPopup.style.left = left + "px";
+    anomalyPopup.style.top = top + "px";
+  }
+
+  function queueAnomalyPopup(x, y) {
+    anomalyX = x;
+    anomalyY = y;
+    if (!anomalyFrame) anomalyFrame = window.requestAnimationFrame(placeAnomalyPopup);
+  }
+
+  function showAnomalyPopup(index, x, y) {
+    window.clearTimeout(anomalyTimer);
+    anomalyTimer = window.setTimeout(() => {
+      fillAnomalyPopup(index);
+      anomalyPopup.hidden = false;
+      queueAnomalyPopup(x, y);
+    }, 70);
+  }
+
+  function hideAnomalyPopup() {
+    window.clearTimeout(anomalyTimer);
+    anomalyPopup.hidden = true;
+  }
+
+  document.querySelectorAll(".anomaly-hover").forEach(node => {
+    const index = Number(node.dataset.index || 0);
+    node.addEventListener("mouseenter", event => showAnomalyPopup(index, event.clientX, event.clientY));
+    node.addEventListener("mousemove", event => queueAnomalyPopup(event.clientX, event.clientY));
+    node.addEventListener("mouseleave", hideAnomalyPopup);
+    node.addEventListener("focus", event => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      showAnomalyPopup(index, rect.right, rect.top);
+    });
+    node.addEventListener("blur", hideAnomalyPopup);
+  });
+
+  window.addEventListener("scroll", hideAnomalyPopup, { passive: true });
+  document.addEventListener("click", hideAnomalyPopup);
+
+  document.querySelectorAll(".anomaly-row").forEach(row => {
+    row.addEventListener("click", event => {
+      if (event.target.closest("a, form, input, button, select, datalist")) return;
+      if (row.dataset.url) window.location.assign(row.dataset.url);
+    });
+  });
+</script>
+{% endblock %}
